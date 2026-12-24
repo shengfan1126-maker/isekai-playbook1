@@ -102,7 +102,7 @@ const here=()=>Object.values(S.people).filter(p=>p.alive&&p.at===S.at&&!S.party.
 const partyP=()=>S.party.map(id=>S.people[id]).filter(Boolean);
 function expand(p){
   if(p.exp)return;
-  const j=jobByName(p.job)||(p.role==="qm"?{tags:["冷靜"],sk:[["戰場包紮","治療"],["估價","找東西"]]}:{tags:[],sk:[["拳腳","戰鬥"]]});
+  const j=jobByName(p.job)||(p.role==="qm"?{tags:["冷靜"],sk:[["戰場包紮","治療"],["估價","找東西"]]}:{tags:[],sk:[["徒手格鬥","戰鬥"]]});
   p.exp={want:p.want0||(rng()<0.5?FACTIONS[p.lean].want:pick(WANTS)),knot:pick(KNOTS),know:false,tags:uniq([p.tag,...j.tags]),
     skills:j.sk.map(s=>({n:s[0],acts:s.slice(1),lv:pGrade(p)}))};
   if(p.role==="bully")addClock("bully_food",{who:p.id});
@@ -411,7 +411,7 @@ function doSplit(led,bg){
   news(`全班分裂了：${Object.keys(FACTIONS).filter(k=>n(k)).map(k=>`${FACTIONS[k].n} ${n(k)} 人`).join("、")}。`);
   if(bg)log("〔廣播〕你不在的時候，營地分成好幾派散開了。","news");
   const c=clockByEv("camp_chaos");if(c){c.done=true;S.pending=S.pending.filter(k=>k!==c.key)}
-  // 分裂之後：盜賊團抓了一個同學去換錢（贖金事件掛在山寨）
+  // 分裂之後：盜賊團抓了一個同學去換錢（贖金事件掛在強盜木堡）
   const vic=classmates().find(p=>p.alive&&!p.role&&!S.party.includes(p.id)&&p.lean==="留守");
   if(vic){vic.at="bandit";vic.captive=true;const r=addClock("ransom",{who:vic.id});if(r){r.on={t:"place",id:"bandit"};tick(r,2);tick(r,2)}}
   addClock("hero_recruit");
@@ -516,7 +516,7 @@ function teachList(){
 }
 function teach(pid,skn,how){   // 去學：付學費一定學到（學費＝老師的欲求）
   const p=S.people[pid],s=p&&p.exp&&p.exp.skills.find(x=>x.n===skn);if(!s)return {err:"他不會這個"};
-  if(how==="gold"){if(S.silver<PRICES.teach&&!broken("money"))return {err:`錢不夠（拜師 ${money(PRICES.teach)}）`};if(!broken("money"))S.silver-=PRICES.teach}
+  if(how==="gold"){if(S.silver<PRICES.teach&&!broken("money"))return {err:`錢不夠（學費 ${money(PRICES.teach)}）`};if(!broken("money"))S.silver-=PRICES.teach}
   else S.owe[pid]=(S.owe[pid]||0)+1;
   S.taught[pid+skn]=1;learn(s.n,s.acts,s.lv);first("人",pGrade(p));
   log(`${p.n}教你【${s.n}】。學費：${how==="gold"?money(PRICES.teach):"欠他一個人情"}。`,"story");useSlot(1);return {ok:true};
@@ -540,7 +540,7 @@ function genBoard(){
   if(S.board.length&&S.boardAt===S.at)return S.board;S.boardAt=S.at;const lv="F";
   if(S.at==="capital"){S.board=[{id:"c1",t:"討伐：深林的灰熊",kind:"kill",what:"灰熊",n:1,lv:"E",pay:BOARD_PAY[1]*2},
     {id:"c2",t:"討伐：深林的霍布哥布林",kind:"kill",what:"霍布哥布林",n:1,lv:"E",pay:BOARD_PAY[1]*2},
-    {id:"c3",t:"討伐：山寨的強盜",kind:"kill",what:"強盜",n:2,lv:"E",pay:BOARD_PAY[2]}].filter(b=>!S.jobs.find(j=>j.id===b.id+S.day));return S.board}
+    {id:"c3",t:"討伐：木堡的強盜",kind:"kill",what:"強盜",n:2,lv:"E",pay:BOARD_PAY[2]}].filter(b=>!S.jobs.find(j=>j.id===b.id+S.day));return S.board}
   S.board=[{id:"b1",t:"討伐：森林裡的野狼",kind:"kill",what:"野狼群",n:1,lv,pay:BOARD_PAY[0]},
            {id:"b2",t:"採集：河邊的藥草 2 份",kind:"gather",what:"藥草",n:2,lv,pay:BOARD_PAY[0]},
            {id:"b3",t:"討伐：遺跡附近的狗頭人",kind:"kill",what:"狗頭人",n:1,lv:"E",pay:BOARD_PAY[1]}].filter(b=>!S.jobs.find(j=>j.id===b.id+S.day));
@@ -586,7 +586,7 @@ function afterAct(){
 function alignTag(){const ge=S.honor>=65?"善良":S.honor<=35?"邪惡":"中立",lc=S.law>=2?"守序":S.law<=-2?"混亂":"中立";return ge===lc?"絕對中立":lc+ge}
 
 /* ───── 打字：程式先認，認不出來才給 AI ───── */
-const PLACE_ALIAS={deep:["深林"],camp:["營地","大巴"],forest:["黑松","森林"],river:["銀溪","河"],village:["邊境村","村"],ruin:["遺跡","石碑"],bandit:["山寨"],capital:["王都"]};
+const PLACE_ALIAS={deep:["深林"],camp:["營地","大巴"],forest:["黑松","森林"],river:["銀溪","河"],village:["邊境村","村"],ruin:["遺跡","石碑"],bandit:["強盜木堡","木堡","強盜窩"],capital:["王都"]};
 const S2T={吗:"嗎",说:"說",话:"話",聊:"聊",学:"學",战:"戰",斗:"鬥",猎:"獵",觉:"覺",睡:"睡",饭:"飯",饱:"飽",队:"隊",请:"請",邀:"邀",门:"門",开:"開",遗迹:"遺跡",遗:"遺",迹:"跡",边:"邊",村:"村",营:"營",地:"地",森:"森",林:"林",河:"河",们:"們",这:"這",里:"裡",过:"過",天:"天",钱:"錢",卖:"賣",买:"買",药:"藥",治:"治",疗:"療",退:"退",休:"休",寻:"尋",找:"找",东:"東",西:"西",探:"探",索:"索",采:"採",集:"集",打:"打",怪:"怪",跟:"跟",去:"去",到:"到",吃:"吃",点:"點",时:"時",间:"間",快:"快",进:"進",王:"王",都:"都",寨:"寨",深:"深"};
 const toTrad=t=>[...String(t||"")].map(c=>S2T[c]||c).join("");
 function localParse(text){

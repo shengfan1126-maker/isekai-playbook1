@@ -30,7 +30,10 @@ async function aiParse(text){
   return a;
 }
 const NARR_SYS=`你是「校車轉生」的旁白。主角和全班同學坐的大巴翻進了異世界。
-用繁體中文寫 1～3 句，描述剛剛發生的事。只能描述【結果】裡寫到的東西：不要加任何新的物品、數字、人物、技能；不要替玩家決定下一步；不要寫選項。`;
+用繁體中文寫 1～3 句，描述剛剛發生的事。只能描述【結果】裡寫到的東西：不要加任何新的物品、數字、人物、技能；不要替玩家決定下一步；不要寫選項。
+文風（設計/08）：異世界是奇幻、西幻材質（帳冊、旅館、神殿、木柵堡壘、燉菜麵包）；同學是現實世界的大學生，說話像現在的大學生。
+不准中式奇幻：江湖腔、好漢、兄弟們、義氣、大俠、姑娘、在下、師兄、修練內力、客棧、山寨、銀兩、符咒、丹藥。不用義大利語取名。
+少形容詞，多具體的名詞和動作；不複述玩家的話；不以稱呼開頭；結尾停在壓力上，不給選單；破折號最多一個。`;
 /* 同學卡給 AI 演（Michael 12-24 19:39）：只給玩家現在該知道的部分 */
 function cardText(p){
   if(!p||!p.exp)return "";const e=p.exp,P=personaOf(p),eye=hasTag("鑑定眼");
@@ -43,7 +46,7 @@ function cardText(p){
   return L.join("\n");
 }
 async function aiNarrate(said,result,prev,card){
-  const msgs=[{role:"system",content:NARR_SYS+'\n有【同學卡】時照卡演這個人：可以寫他一兩句對白，口氣照個性；卡上寫「還不肯說」的不能說破；大部分同學是普通人；個性是中二宅的就照中二演。\n上一段旁白寫過的事不要再寫。只輸出 JSON：{"story":"故事內容"}'},{role:"user",content:`${prev?`【上一段旁白】${prev}\n`:""}${card?`【同學卡】\n${card}\n`:""}【玩家說】${said||"（用按鈕行動）"}\n【結果】${result}`}];
+  const msgs=[{role:"system",content:NARR_SYS+'\n有【同學卡】時照卡演這個人：可以寫他一兩句對白，口氣照個性；卡是給你看的，不准讓他用卡上的詞形容自己，也不准把卡上的腔調寫成舞台指示，個性從他做什麼看出來；話說一半；卡上寫「還不肯說」的不能說破；大部分同學是普通人；個性是中二宅的就照中二演。\n上一段旁白寫過的事不要再寫。只輸出 JSON：{"story":"故事內容"}'},{role:"user",content:`${prev?`【上一段旁白】${prev}\n`:""}${card?`【同學卡】\n${card}\n`:""}【玩家說】${said||"（用按鈕行動）"}\n【結果】${result}`}];
   const res=await callModel(msgs,600,r=>{const o=parseObjs(r.txt).find(x=>x&&x.story);if(o)return String(o.story);if(/[\u4e00-\u9fff]/.test(r.txt)&&!r.txt.includes("{"))return r.txt;throw new Error("沒有故事")});
   return res.val;
 }
