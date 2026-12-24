@@ -348,10 +348,12 @@ function resolveDraft(){
 function startFight(o,src){
   let name,lv,boss=false,coin=false,kind="",talk=false;
   if(o.person){const p=S.people[o.person];name=p.n;lv=pGrade(p);kind="人";talk=true}
-  else{const m=MONS[o.mon];name=o.mon;lv=m.lv;boss=!!m.boss;coin=!!m.coin;kind=m.kind;talk=!!m.talk}
+  else{const m=MONS[o.mon];name=o.mon;lv=m.lv;boss=!!m.boss;coin=!!m.coin;kind=m.kind;talk=!!m.talk;
+    if(o.elite===undefined)o.elite=!m.boss&&!m.story&&rng()<0.2;      // 精英怪（魔物篇就有；v0.14 補上，Michael 12-25 00:28）：高一級、錢三倍、戰利品多一樣
+    if(o.elite){lv=GRADES[Math.min(6,gi(lv)+1)];name="精英・"+name}}
   if(src&&src.ev!=null&&S.ev)lv=bumpLv(lv,S.ev.ver);
-  S.fight={name,lv,boss,coin,kind,talk,person:o.person||null,mon:o.mon||null,stage:1,of:boss?3:1,src:src||null};
-  log(`${name}（${lv} 級${boss?"，頭目：三段":""}）。${o.mon?MONS[o.mon].d:""}`,"story");
+  S.fight={name,lv,boss,coin,kind,talk,person:o.person||null,mon:o.mon||null,elite:!!o.elite,stage:1,of:boss?3:1,src:src||null};
+  log(`${name}（${lv} 級${boss?"，頭目：三段":""}${o.elite?"，精英：比一般的高一級":""}）。${o.mon?MONS[o.mon].d:""}`,"story");
   openDraft({act:"fight",lv,why:`打${name}${boss?`（第 1／3 段）`:""}`,fight:1,pack:o.mon?!!MONS[o.mon].pack:false,ev:src&&src.ev});
 }
 function afterFightJudge(res){
@@ -369,8 +371,8 @@ function afterFightJudge(res){
   log(`你打倒了${f.name}。`,"story");
   first("戰鬥",f.lv);
   if(broken("devour")){const m=f.mon&&MONS[f.mon],sk=m?m.core:(f.person&&S.people[f.person].exp?(()=>{const x=S.people[f.person].exp.skills[0];return x?[x.n,...x.acts]:null})():null);if(sk){log(`〔吞噬〕你吸收了${f.name}的力量。`,"sys");learn(sk[0],sk.slice(1),f.lv)}}
-  if(f.mon&&!MONS[f.mon].story){const drop=COIN_DROP[gi(f.lv)]*(MONS[f.mon].pack?2:1);S.silver+=drop;log(`撿到 ${money(drop)}。`,"sys");
-    S.loot={mon:f.mon,lv:f.lv,n:broken("loot")?3:res==="大成功"?2:1,opts:lootOpts(f.mon,f.lv)};
+  if(f.mon&&!MONS[f.mon].story){const drop=COIN_DROP[gi(f.lv)]*(MONS[f.mon].pack?2:1)*(f.elite?3:1);S.silver+=drop;log(`撿到 ${money(drop)}。`,"sys");
+    S.loot={mon:f.mon,lv:f.lv,n:broken("loot")?3:Math.min(3,(res==="大成功"?2:1)+(f.elite?1:0)),opts:lootOpts(f.mon,f.lv)};
     if(broken("loot")){const r=`${f.lv} 級的稀有素材`;if(addItem(r))log(`〔戰利品磁石〕多掉了一樣：${r}。`,"sys")}
     boardProgress("kill",f.mon);}
   const src=f.src;S.fight=null;
@@ -458,7 +460,7 @@ function startAttack(){
   ids.forEach(p=>expand(p));
   log(`${ids[2].n}（勇者）拔出劍衝了出去；${ids[1].n}把擋路的人推開，自己先躲；${ids[0].n}拉住你的袖子——她是你的青梅竹馬。`,"story");
   S.flags.opening=1;
-  startFight({mon},{opening:1});
+  startFight({mon,elite:false},{opening:1});
 }
 function afterOpening(){
   S.flags.opening=0;
