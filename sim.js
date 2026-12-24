@@ -6,7 +6,7 @@ const N=+process.argv[2]||10, DAYS=+process.argv[3]||5;
 function load(){
   const store={};const ctx={console,Math,JSON,Date,localStorage:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=String(v),removeItem:k=>delete store[k]}};
   vm.createContext(ctx);
-  for(const f of["data.js","engine.js"])vm.runInContext(fs.readFileSync(path.join(__dirname,f),"utf8"),ctx,{filename:f});
+  for(const f of["data.js","engine.js","story.js"])vm.runInContext(fs.readFileSync(path.join(__dirname,f),"utf8"),ctx,{filename:f});
   return ctx;
 }
 const G=load();
@@ -37,12 +37,13 @@ function payDraft(){
 function step(style){
   const S=GS();
   if(S.phase==="job"){run(`chooseJob(S.offer[0])`);return "job"}
-  if(S.phase==="gift"){run(`chooseGift("${style==="solo"?"bag":style==="small"?"beast":"luck"}")`);return "gift"}
+  if(S.phase==="gift"){run(`chooseGift("${style==="solo"?"bag":style==="small"?"tongue":"luck"}")`);return "gift"}
   if(S.phase==="demon"){run("demonChoice(false)");return "demon"}
   if(S.ended)return "end";
   if(S.draft){payDraft();run("commitDraft()");return "judge"}
   if(S.loot){run("takeLoot(0)");return "loot"}
   if(S.flags.pickFaction){run(`pickFaction("留守")`);return "faction"}
+  if(S.ev&&["goddess_first","vespera_kill","wish","admin","go_home","goddess_duel","demon_duel"].includes(S.ev.id)){run("chooseEv(0)");return "ev"}
   if(S.ev){const ch=run("evChoices()").filter(c=>!c.why);const c=ch[Math.floor(Math.random()*ch.length)]||{i:0};const r=run(`chooseEv(${c.i})`);if(r&&r.err)run(`chooseEv(${ch.length?ch[0].i:0})`);return "ev"}
   // 自由行動
   const r=Math.random(),at=S.at;
