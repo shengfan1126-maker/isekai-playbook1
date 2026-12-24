@@ -1,6 +1,6 @@
 /* isekai-playbook1｜data.js：校車篇的固定資料（職業、金手指、地點、魔物、事件卡、物價）。
    規則見 設計/06_校車篇框架.md、05_clock規則.md、07_結局.md。只放資料，不放邏輯。 */
-const APP_VER="0.6";
+const APP_VER="0.7";
 const VER="0.1";                    // 存檔格式
 const GRADES=["F","E","D","C","B","A","S"];
 const gi=g=>Math.max(0,GRADES.indexOf(g));
@@ -184,15 +184,15 @@ const EVENTS={
  bully_food:{n:"不良搶食物",on:"person:bully",kind:"danger",seg:4,rate:1,omen:"有人半夜在翻物資堆。",
   fire:"{p}帶著兩個跟班堵住你，要你把身上的東西交出來。",
   ver:{great:"他的跟班看起來不太想幫他。",good:"他還在虛張聲勢。",normal:"他手上拿著一根鐵管。",bad:"他已經先打了別人。"},
-  ch:[{t:"打回去",fight:"不良",eff:{rel:-1,close:1}},
+  ch:[{t:"打回去",fight:"不良",eff:{rel:-1,dark:1,close:1}},
       {t:"給他，但他欠你一次",eff:{owe:"bully",close:1,note:"他拿了東西，丟下一句「算我欠你」。"}},
-      {t:"去告訴勇者派的人",eff:{close:1,clock:{id:"dark_bully",add:2},note:"勇者派的人把他教訓了一頓。他看你的眼神變了。"}}]},
+      {t:"去告訴勇者派的人",eff:{close:1,dark:2,clock:{id:"dark_bully",add:2},note:"勇者派的人把他教訓了一頓。他看你的眼神變了。"}}]},
  dark_bully:{n:"同學黑化",on:"person:bully",kind:"danger",seg:8,rate:1,omen:"{p}開始一個人行動。",
   fire:"{p}對同學下手了。他帶走了一個人，說要拿去換錢。",
   ver:{great:"你剛好撞見。",good:"還追得上。",normal:"他已經走遠了。",bad:"被帶走的是你認識的人。"},
   ch:[{t:"追上去阻止",fight:"不良",eff:{honor:5,close:1}},
-      {t:"跟他一起幹",eff:{honor:-10,law:-1,close:1,tag:"共犯",note:"你們把人賣給了山寨。你拿到一份錢。",gold:30}},
-      {t:"看著，不管",eff:{close:1,news:"{p}把一個同學賣給了山寨。"}}]},
+      {t:"跟他一起幹",eff:{dark:2,honor:-10,law:-1,close:1,tag:"共犯",note:"你們把人賣給了山寨。你拿到一份錢。",gold:30}},
+      {t:"看著，不管",eff:{dark:2,close:1,news:"{p}把一個同學賣給了山寨。"}}]},
  childhood:{n:"青梅竹馬不安",on:"person:friend",kind:"prog",seg:4,rate:1,omen:"{p}守夜時一直看你。",
   fire:"{p}在火堆旁坐到你身邊，小聲說出她最怕的事。",
   ver:{great:"她說完靠在你肩上睡著了。",good:"她說得很慢，但說完了。",normal:"她說到一半就哭了。",bad:"她說完就走開了，好像後悔說出來。"},
@@ -256,7 +256,7 @@ const EVENTS={
   ver:{great:"他說，只要你說一句話他就留下。",good:"他說得很平靜。",normal:"他把話說得很重。",bad:"他已經把行李收好了。"},
   ch:[{t:"談條件，照顧他想要的",eff:{rel:1,calm:1,note:"他留下了。"}},
       {t:"分他更多戰利品",cost:{gold:20},eff:{calm:1,note:"他收下了，沒再說什麼。"}},
-      {t:"放他走",eff:{leave:1,note:"他走了。"}}]},
+      {t:"放他走",eff:{leave:1,dark:1,note:"他走了。"}}]},
  camp_daily:{n:"營地的小事",on:"place:camp",kind:"prog",seg:3,rate:1,anyone:1,omen:"",
   fire:"{p}來找你，說有件小事想請你幫忙。",
   ver:{great:"他說事後一定報答你。",good:"不是什麼大事。",normal:"他吞吞吐吐的。",bad:"他好像惹上了麻煩。"},
@@ -298,14 +298,16 @@ const ENDINGS=[
  {k:"collected",line:"管理員",n:"收藏品",need:"捨身 3 次以上然後倒下（還沒做）"},
  {k:"broken",line:"崩壞",n:"比管理員更高的存在",need:"破壞型金手指走到底"},
  {k:"demon1",line:"魔王復活",n:"世界毀滅",need:"第 365 天，面對魔王，打輸"},
- {k:"demon2",line:"魔王復活",n:"魔王的世界",need:"第 365 天，逃避一切"}
+ {k:"demon2",line:"魔王復活",n:"魔王的世界",need:"第 365 天，逃避一切"},
+ {k:"demon3",line:"魔王復活",n:"新的魔王",need:"第 365 天，黑化最深的同學吞了魔王"}
 ];
 const END_TXT={
  plain:"你在邊境村買下一間有院子的房子。早上聽雞叫，晚上看星星。異世界的日子，原來也可以很普通。",
  wander:"你身上沒什麼錢，就這樣一直走下去。每個村子待幾天，幫人做點事，換一頓飯。這個世界很大，你還沒走完。",
  broken:"你不再是人，也不是神，連女神都在你裡面。你想當什麼就是什麼。可是這個世界，再也沒有人能跟你說話了。",
  demon1:"你站在魔王面前，舉起武器。下一刻，女神的光熄滅了。世界在你眼前一塊一塊崩落。",
- demon2:"你躲了起來。很多天之後，連躲的地方都沒有了。魔王的影子蓋住了整個大陸，最後也蓋住了你。"
+ demon2:"你躲了起來。很多天之後，連躲的地方都沒有了。魔王的影子蓋住了整個大陸，最後也蓋住了你。",
+ demon3:"魔王醒來的那一刻，{p}已經站在那裡等了。{p}伸出手，把剛醒的魔王整個吞了下去。新的魔王轉過身——第一個來找的，就是你。"
 };
 
 /* 開場白（舞台） */

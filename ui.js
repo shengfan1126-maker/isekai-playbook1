@@ -44,7 +44,7 @@ function renderPanel(){
       <div class="btnrow"><button id="dm1">面對魔王</button><button id="dm2">逃，躲起來</button></div></div>`;
   }else if(S.phase==="end"){
     const e=ENDINGS.find(x=>x.k===S.ended.k);
-    h=`<div class="box enc"><b>結局：${esc(e.n)}</b>（${esc(e.line)}線，第 ${S.ended.day} 天）<div style="margin:6px 0;white-space:pre-wrap">${esc(END_TXT[S.ended.k]||"")}</div>
+    h=`<div class="box enc"><b>結局：${esc(e.n)}</b>（${esc(e.line)}線，第 ${S.ended.day} 天）<div style="margin:6px 0;white-space:pre-wrap">${esc(fill(END_TXT[S.ended.k]||"",{p:S.ended.who}))}</div>
       <div class="btnrow"><button id="endbook">結局簿</button><button id="again">再玩一次</button></div></div>`;
   }else if(S.draft)h=draftHtml();
   else if(S.loot){const L=S.loot;
@@ -188,7 +188,7 @@ function sheetPeople(msg){
   const tl=teachList(),hp=here(),pt=partyP();
   const row=(p,inParty)=>{const e=p.exp,canT=tl.some(x=>x.p.id===p.id),eye=hasTag("鑑定眼");
     const card=[e?`個性：${esc(p.persona)}`:"",e&&p.debt?`舊帳：${esc(p.debt)}`:"",e&&(p.rel>=3||eye)?`想要：${esc(e.want)}`:"",e&&(p.rel>=4||eye)&&p.fear?`怕：${esc(p.fear)}`:"",e&&(p.rel>=4||eye)&&p.bottom?`底線：${esc(p.bottom)}`:"",e&&e.know?`心結：${esc(e.knot)}`:""].filter(Boolean).join("・");
-    return `<div class="rr"><span><b>${esc(p.n)}</b> ${esc(p.job)}・${pGrade(p)} 級 BP ${p.bp}${p.world?"（世界的人，看不見自己的面板）":""}${p.captive?"・<b>被關著</b>":""}<br><small class="note">${relLine(p)}${(S.owe[p.id]||0)>0?`・你欠他 ${S.owe[p.id]}`:(S.owe[p.id]||0)<0?`・他欠你 ${-S.owe[p.id]}`:""}${card?"<br>"+card:e?"":"<br>還沒好好說過話"}</small></span>
+    return `<div class="rr"><span><b>${esc(p.n)}</b> ${esc(p.job)}・${pGrade(p)} 級 BP ${p.bp}${p.world?"（世界的人，看不見自己的面板）":""}${p.captive?"・<b>被關著</b>":""}${(p.dark||0)>=4?"・<b>不太對勁</b>":""}<br><small class="note">${relLine(p)}${(S.owe[p.id]||0)>0?`・你欠他 ${S.owe[p.id]}`:(S.owe[p.id]||0)<0?`・他欠你 ${-S.owe[p.id]}`:""}${card?"<br>"+card:e?"":"<br>還沒好好說過話"}</small></span>
       <span>${p.captive?"":`<button data-talk="${p.id}">說話</button>`}${!inParty&&!p.captive&&!p.world&&p.rel>=4&&S.party.length<3?`<button data-inv="${p.id}">入隊</button>`:""}${canT?`<button data-teach="${p.id}">學</button>`:""}${inParty?`<button data-dis="${p.id}">離隊</button>`:""}</span></div>`};
   const cls=classmates().filter(p=>p.alive);
   sheet(`<h3>人</h3>${lockNote()}${sNote(msg)}<div class="note">同學的面板互相看得見：職業、BP 都是公開的。說話一天每人算一次關係進度；到「信賴」才肯入隊（最多 3 人）；「友好」以上、他會你不會的，可以付學費學。</div>

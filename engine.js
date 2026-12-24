@@ -73,8 +73,8 @@ function genClass(){
   const ids=Object.keys(S.people);
   const setRole=(i,role,o)=>Object.assign(S.people[ids[i]],{role},o);
   setRole(0,"friend",Object.assign(card(pick(["老好人","聖母心","嘴巴壞","冷靜派"])),{g:"女",rel:4,job:"牧師",lean:"聖母",debt:"你抄了他三年的作業，還欠他一頓烤肉"}));   // 青梅竹馬：開場關係就很高
-  setRole(1,"bully",Object.assign(card("不良"),{g:"男",lean:"盜賊團",bp:7,debt:"大二那年他堵過你，逼你幫他寫報告"}));
-  setRole(2,"hero",Object.assign(card("愛出頭"),{g:"男",job:"勇者",lean:"勇者",bp:10}));
+  setRole(1,"bully",Object.assign(card("不良"),{g:"男",lean:"盜賊團",bp:7,dark:1,debt:"大二那年他堵過你，逼你幫他寫報告"}));
+  setRole(2,"hero",Object.assign(card("愛出頭"),{g:"男",job:"勇者",lean:"勇者",bp:10,dark:2}));
   setRole(3,"nice",Object.assign(card("老好人"),{g:"男",lean:"留守"}));
   [0,1,2,3].forEach(i=>{const p=S.people[ids[i]];used.delete(p.n);p.n=nm(p.g)});
   // 世界 NPC（Muse 的例子）：有面板但自己看不見；不屬於班上，不分派
@@ -83,7 +83,17 @@ function genClass(){
 }
 /* 同學卡：個性、標籤、派、舊帳、怕、底線（Muse 的同學卡欄位） */
 function card(k){const P=PERSONAS.find(x=>x.k===k)||pick(PERSONAS);
-  return {persona:P.k,tag:pick(P.tags),lean:rng()<0.5?pick(P.lean):wpick(LEAN_W),debt:pick(DEBTS),fear:pick(FEARS),bottom:pick(BOTTOMS).t}}
+  return {persona:P.k,tag:pick(P.tags),lean:rng()<0.5?pick(P.lean):wpick(LEAN_W),debt:pick(DEBTS),fear:pick(FEARS),bottom:pick(BOTTOMS).t,dark:DARK_START[P.k]||0}}
+/* 黑化鐘（Michael 12-24 20:25）：每個同學一個，8 格。被背叛、看著同伴倒下、心結被戳到就走；
+   第 365 天魔王復活時，最滿的那個（6 格以上）吞了魔王＝第三個壞結局。中二、聖母、勇者起點高。 */
+const DARK_SEG=8,DARK_START={中二宅:2,聖母心:2};
+function darken(p,n){
+  if(!p||p.world||!p.alive||!n)return;const d0=p.dark||0;p.dark=Math.max(0,Math.min(DARK_SEG,d0+n));
+  if(d0<4&&p.dark>=4)news(`${p.n}最近不太對勁。`,"傳聞");
+  if(d0<6&&p.dark>=6)news(`有人說，${p.n}身上開始有黑色的氣息。`,"傳聞");
+  if(d0<8&&p.dark>=8)news(`${p.n}已經不跟任何人說話了。`,"傳聞");
+}
+const darkTop=()=>classmates().filter(p=>p.alive).sort((a,b)=>(b.dark||0)-(a.dark||0))[0];
 const personaOf=p=>PERSONAS.find(x=>x.k===p.persona)||PERSONAS[15];
 const classmates=()=>Object.values(S.people).filter(p=>!p.world);
 const personByRole=r=>S&&Object.values(S.people).find(p=>p.role===r);
@@ -218,6 +228,7 @@ function applyEff(eff,o){
   if(eff.split)doSplit(!!eff.lead);
   if(eff.join&&eff.join!==1)joinFaction(eff.join);
   if(eff.flag)S.flags[eff.flag]=1;
+  if(eff.dark){const w=who||(S.ev&&S.ev.who&&S.people[S.ev.who]);darken(w,eff.dark)}
   if(eff.small&&grade()==="F"){const h0=S.honor;S.honor=Math.min(100,S.honor+1);if(S.honor!==h0)log(`（幫了個小忙，榮譽 +1 → ${S.honor}；到 E 級以後小忙就不加了）`,"sys")}   // Michael 12-24 20:08
   if(eff.rescue){const p=classmates().find(x=>x.alive&&!x.role&&!x.captive&&x.at!==S.at&&!S.party.includes(x.id));if(p){p.at=S.at;expand(p);p.rel=Math.max(p.rel,4);log(`他是${p.n}。他現在信賴你。`,"sys")}}
   if(eff.free&&who){who.at=S.at;who.captive=false;news(`${who.n}被贖回來了。`)}
@@ -350,7 +361,7 @@ function absorb(item){const c=(S.cores||{})[item];if(!c||!(S.items[item]>0))retu
   const have=S.skills.find(s=>s.n===c.sk[0]);if(have&&gi(have.lv)>=gi(GRADES[Math.min(gi(c.lv),gi(skCap()))]))return {err:`「${c.sk[0]}」你已經會了，吸收也沒用。魔核可以拿去店裡賣。`};
   S.items[item]--;if(!S.items[item])delete S.items[item];learn(c.sk[0],c.sk.slice(1),c.lv);useSlot(1);return {ok:true}}
 function knockedOut(by){   // Claude 定（v0.1）：HP 歸零＝倒下，不是死；醒來在營地或村子，多一條「重傷」
-  partyP().forEach(p=>log(fill(`你倒下的時候，{p}${personaOf(p).stress}。`,{p:p.n}),"story"));
+  partyP().forEach(p=>{log(fill(`你倒下的時候，{p}${personaOf(p).stress}。`,{p:p.n}),"story");darken(p,1)});
   S.fight=null;S.draft=null;S.hp=1;if(!hasTag("重傷"))S.tags.push("重傷");
   const to=S.visited.village?"village":"camp";S.at=to;S.party.forEach(id=>S.people[id].at=to);
   log(`你被${by}打倒了。醒來的時候，人在${PLACES[to].n}。身上多了〔重傷〕（要神殿或治療職業才能治）。`,"story");
@@ -382,6 +393,9 @@ function nextDay(slept,good){
   // 全班分裂是必須的（Claude 定：第 3 天結束還沒分，就在背景分）
   if(!S.split&&S.day>=4)doSplit(false,true);
   if(S.day>=4&&!clockByEv("trial")&&!S.firsts.試煉E)addClock("trial");
+  // 黑化鐘：被關著的每兩天走一格；分裂之後每 7 天，狠的派系一半機會、其他一成機會走一格（世界自己在走，最多到 5）
+  classmates().forEach(p=>{if(!p.alive)return;if(p.captive&&S.day%2===0)darken(p,1);
+    if(S.split&&S.day%7===0&&(p.dark||0)<5&&!S.party.includes(p.id)&&rng()<(["獵殺","盜賊團","打架"].includes(p.lean)?0.5:0.1))darken(p,1)});   // 世界自己走最多到 5；6 格以上要有事（被關、被背叛、事件）
   if(S.day>DAYS_TO_DEMON&&!S.ended){S.flags.demon=1}
   refillQueue();
 }
@@ -391,7 +405,8 @@ function doSplit(led,bg){
   if(S.split)return;S.split=true;
   classmates().forEach(p=>{if(!p.alive||S.party.includes(p.id))return;
     if(led&&(p.lean==="留守"||p.lean==="聖母"))return;
-    const to=FACTIONS[p.lean].to;p.at=to||pick(["village","river","forest","ruin"]);});
+    const to=FACTIONS[p.lean].to;p.at=to||pick(["village","river","forest","ruin"]);
+    if(p.lean==="獵殺"||p.lean==="盜賊團")darken(p,1);});
   const n=k=>classmates().filter(p=>p.lean===k).length;
   news(`全班分裂了：${Object.keys(FACTIONS).filter(k=>n(k)).map(k=>`${FACTIONS[k].n} ${n(k)} 人`).join("、")}。`);
   if(bg)log("〔廣播〕你不在的時候，營地分成好幾派散開了。","news");
@@ -461,6 +476,7 @@ function talkLines(p,firstTime){
   else if(rng()<0.5)L.push(pick(WANT_HINT));
   const c=S.clocks.find(x=>x.who===p.id&&!x.done&&x.fill>0&&EVENTS[x.ev].omen&&x.ev!=="rel_up");
   if(c)L.push(EVENTS[c.ev].omen);
+  else if((p.dark||0)>=4)L.push((p.dark||0)>=6?"{p}說話的時候，眼睛裡好像有什麼黑色的東西。":"{p}的眼神有點陰。");
   else if(p.scar&&firstTime)L.push(`你注意到他${p.scar}。他的面板浮在頭上——${pGrade(p)} 級——他自己看不見。`);
   else if(p.debt&&(firstTime||rng()<0.25))L.push(`你想起來：${p.debt}。`);
   if(p.rel>=4&&!p.exp.know&&!p.world&&rng()<0.3){p.exp.know=true;L.push(`{p}說了一件沒跟別人說過的事：他${p.exp.knot.replace("他／她","他")}。`)}
@@ -479,6 +495,7 @@ function talkTo(id){
   const firstTime=!p.exp;expand(p);S.lastTalk=id;S.lastTalkN=(S.logN||0)+1;
   log(fill(talkLines(p,firstTime),{p:p.n}),"story");
   if(p.role==="qm")qmTalk(p);
+  if(!S.talked["d"+id]&&p.rel>=3&&(p.dark||0)>=3){S.talked["d"+id]=1;darken(p,-1);log(fill("{p}跟你說完話，臉色好了一點。",{p:p.n}),"story")}
   if(!S.talked[id]&&p.rel>=2&&(p.rel<5||(p.rel===5&&p.exp.know))){S.talked[id]=1;p.relFill++;
     const need=REL_SEG[p.rel]||8;log(`（${p.n}：${REL[p.rel]}，往下一階 ${Math.min(p.relFill,need)}/${need}）`,"sys");if(p.relFill>=need){const c=addClock("rel_up",{who:id});if(c){c.seg=need;c.fill=need;c.full=true;queueEvent(c)}}}
   if(p.role==="friend"){const c=clockByEv("childhood",id);if(c)tick(c,1)}
@@ -493,7 +510,7 @@ function invite(id){
   const B=BOTTOMS.find(b=>b.t===p.bottom);if(B&&B.chk==="badname"&&S.honor<35)return {err:fill(`{p}搖頭：他${p.bottom}。（你的榮譽 ${S.honor}）`,{p:p.n})};
   S.party.push(id);expand(p);addClock("grudge",{who:id});log(`${p.n}加入了你的隊伍。`,"sys");useSlot(1);return {ok:true};
 }
-function dismiss(id){S.party=S.party.filter(x=>x!==id);const p=S.people[id];if(p)log(`${p.n}離開了隊伍，留在${PLACES[S.at].n}。`,"sys");return {ok:true}}
+function dismiss(id){S.party=S.party.filter(x=>x!==id);const p=S.people[id];darken(p,1);if(p)log(`${p.n}離開了隊伍，留在${PLACES[S.at].n}。`,"sys");return {ok:true}}
 function teachList(){
   return here().concat(partyP()).filter(p=>p.exp&&p.rel>=3).flatMap(p=>p.exp.skills.filter(s=>!S.taught[p.id+s.n]&&!S.skills.find(x=>x.n===s.n)).map(s=>({p,s})));
 }
@@ -553,7 +570,7 @@ function fastForward(kind){
 
 /* ───── 結局 ───── */
 function retire(){const k=S.silver>=RETIRE_GOLD?"plain":"wander";endGame(k);return {ok:true}}
-function endGame(k){S.ended={k,day:S.day};S.phase="end";const e=ENDINGS.find(x=>x.k===k);log(`${END_TXT[k]||""}\n〔結局〕${e.n}。`,"story");
+function endGame(k,who){S.ended={k,day:S.day,who:who&&who.n};S.phase="end";const e=ENDINGS.find(x=>x.k===k);log(`${fill(END_TXT[k]||"",{p:S.ended.who})}\n〔結局〕${e.n}。`,"story");
   try{const m=JSON.parse(localStorage.getItem("isekai1_ends")||"{}");if(!m[k])m[k]=S.day;localStorage.setItem("isekai1_ends",JSON.stringify(m))}catch(e){}}
 
 /* ───── 每個行動之後：看有沒有事件要發生 ───── */
@@ -561,7 +578,7 @@ function afterAct(){
   if(S.ended)return;
   refillQueue();
   if(S.flags.opening&&!S.fight&&!S.draft){afterOpening()}
-  if(S.flags.demon&&!S.ended){S.phase="demon";return}
+  if(S.flags.demon&&!S.ended){const t=darkTop();if(t&&(t.dark||0)>=6){endGame("demon3",t);return}S.phase="demon";return}
   maybeFire();
 }
 
