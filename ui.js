@@ -30,10 +30,12 @@ function busyNow(){return !!(S.draft||S.ev||S.loot||S.flags.pickFaction||S.phase
 function renderPanel(){
   const P=$("panel");let h="";
   if(S.phase==="job"){
-    h=`<div class="box"><b>〔系統〕選你的職業</b><div class="note">面板上浮出三個職業。也可以自己寫一個（程式照名字猜標籤）。</div>
-      <div class="chips" style="margin:8px 0">${S.offer.map(n=>{const j=jobByName(n);return `<button data-job="${esc(n)}">${esc(n)}<br><small>${esc(j.tags.join("、"))}</small></button>`}).join("")}</div>
+    const grp=[["基礎",0],["進階",3],["特殊",6]];
+    h=`<div class="box"><b>〔系統〕選你的職業</b><div class="note">面板上浮出 10 個職業：3 基礎、3 進階、3 特殊，最後一格自己寫（程式照名字猜標籤）。不喜歡就換一批。</div>
+      ${grp.map(([g,i])=>`<div class="lbl">${g}</div><div class="chips">${S.offer.slice(i,i+3).map(n=>{const j=jobByName(n);return `<button data-job="${esc(n)}">${esc(n)}<br><small>${esc(j.tags.join("、"))}</small></button>`}).join("")}</div>`).join("")}
+      <div style="margin:8px 0"></div>
       <button id="reroll" ${(S.flags.reroll||0)>=10?"disabled":""}>${(S.flags.reroll||0)>=10?"換一批（10 次用完了）":`換一批（所有職業裡抽，還能換 ${10-(S.flags.reroll||0)} 次）`}</button>
-      <div class="lbl">自創職業</div><input id="cjob" maxlength="10" placeholder="例如：幸運盜賊、鑑定師"><button id="cjobok" style="margin-top:4px">用這個</button></div>`;
+      <div class="lbl">第 10 個：自己寫</div><input id="cjob" maxlength="10" placeholder="例如：幸運盜賊、鑑定師"><button id="cjobok" style="margin-top:4px">用這個</button></div>`;
   }else if(S.phase==="gift"){
     h=`<div class="box"><b>〔系統〕選一個金手指</b><div class="note">最後三個是「破壞型」：${esc(BROKEN_WARN)}</div>
       ${GIFTS.map(g=>`<div class="rr"><span><b>${esc(g.n)}</b>${g.broken?" ⚠":""}<br><small class="note">${esc(g.d)}</small></span><button data-gift="${g.k}" class="${g.broken?"bad":""}">${giftArm===g.k?"確定拿":"選"}</button></div>`).join("")}</div>`;

@@ -32,11 +32,12 @@ function newGame(seed){
     people:{},party:[],clocks:[],pending:[],ev:null,draft:null,firsts:{},visited:{camp:1},news:[],log:[],talked:{},taught:{},owe:{},
     split:false,faction:null,board:[],jobs:[],offer:[],ended:null,flags:{},cores:{},fight:null,loot:null,stats:{events:0,menu:0,judges:0,ff:0}};
   genClass();
-  S.offer=offerJobs("基礎");
+  S.offer=offerJobs();
   OPENING.forEach(t=>log(t,"story"));
   log("〔系統〕面板打開了：選你的職業。","sys");
 }
-function offerJobs(pool){const src=pool&&JOBS[pool]?JOBS[pool]:ALL_JOBS;return shuffle(src).slice(0,3).map(j=>j.n)}
+/* 職業：一次給 10 個＝3 基礎、3 進階、3 特殊（JRPG 特有＋特殊）、1 自選留白（Michael 定的列表結構）；可以重抽 */
+function offerJobs(){const d=(a,n)=>shuffle(a).slice(0,n).map(j=>j.n);return d(JOBS.基礎,3).concat(d(JOBS.進階,3),d(JOBS.JRPG.concat(JOBS.特殊),3))}
 const jobByName=n=>ALL_JOBS.find(j=>j.n===n);
 function mkSkill(n,acts,lv){return{n,acts:acts.slice(),lv:lv||"F",used:0}}
 function chooseJob(name,customTags){
