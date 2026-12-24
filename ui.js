@@ -32,7 +32,7 @@ function renderPanel(){
   if(S.phase==="job"){
     h=`<div class="box"><b>〔系統〕選你的職業</b><div class="note">面板上浮出三個職業。也可以自己寫一個（程式照名字猜標籤）。</div>
       <div class="chips" style="margin:8px 0">${S.offer.map(n=>{const j=jobByName(n);return `<button data-job="${esc(n)}">${esc(n)}<br><small>${esc(j.tags.join("、"))}</small></button>`}).join("")}</div>
-      ${S.flags.reroll?"":`<button id="reroll">換一批（所有職業裡抽，只能換一次）</button>`}
+      <button id="reroll" ${S.flags.reroll?"disabled":""}>${S.flags.reroll?"換一批（已經換過了）":"換一批（所有職業裡抽，只能換一次）"}</button>
       <div class="lbl">自創職業</div><input id="cjob" maxlength="10" placeholder="例如：幸運盜賊、鑑定師"><button id="cjobok" style="margin-top:4px">用這個</button></div>`;
   }else if(S.phase==="gift"){
     h=`<div class="box"><b>〔系統〕選一個金手指</b><div class="note">最後三個是「破壞型」：${esc(BROKEN_WARN)}</div>
@@ -65,7 +65,7 @@ function draftHtml(){
   return `<div class="box${d.q.fight?" enc":""}"><b>${esc(d.q.why||ACTS[d.q.act])}</b>　<span class="note">做法：${ACTS[d.q.act]}・對手 ${d.q.lv} 級</span>
     <div class="arts">${p.lines.map(([t,n])=>`<div>${esc(t)}　${n>0?"+"+n:n}</div>`).join("")||"<div>沒有優勢也沒有劣勢</div>"}</div>
     <label class="ck">用技能 <select id="dsk"><option value="">不用</option>${sks.map(x=>`<option value="${x.i}" ${d.sk===x.i?"selected":""}>${esc(x.s.n)}（${x.s.lv}，${x.s.acts.join("、")}，今天還能用 ${usesLeft(x.s)} 次）</option>`).join("")}</select></label>
-    <div class="lbl">要付 <b>${p.need}</b> 項代價${p.need===0?"（不付也成功；多付 1 項＝大成功）":"（多付 1 項＝大成功）"}</div>
+    <div class="lbl">${p.need===0?"<b>不用付代價，直接按確定就會成功。</b>想要大成功才多付 1 項。":`要付 <b>${p.need}</b> 項代價才會成功（多付 1 項＝大成功）`}</div>
     ${step("mp",`MP（一項 2 點，剩 ${S.mp}）`,o.mpMaxN)}
     ${step("hp",`HP（一項 ${p.unit} 點，剩 ${S.hp}）`,o.hpMaxN)}
     ${step("slot","多花時段",3)}
@@ -73,7 +73,7 @@ function draftHtml(){
     ${o.owe.length?`<label class="ck">欠人情 <select id="dowe"><option value="">不欠</option>${o.owe.map(id=>`<option value="${id}" ${y.owe===id?"selected":""}>${esc(S.people[id].n)}</option>`).join("")}</select></label>`:""}
     ${o.clocks.length?`<label class="ck">讓危機走 <select id="dclk"><option value="">不要</option>${o.clocks.map(c=>`<option value="${c.key}" ${y.clock===c.key?"selected":""}>${esc(EVENTS[c.ev].n)}（${c.fill}/${c.seg}）</option>`).join("")}</select></label>${y.clock?step("clockN","走幾格",3):""}`:""}
     <div class="lbl">付了 ${paid} 項 → <b class="${res==="失敗"?"bad-t":""}">${res}</b>${p.need>=1?`<br>失敗：${d.q.fight?`挨一下（HP −${p.unit}），HP 不夠就倒下`:"事情照它自己的方向走"}`:""}</div>
-    <div class="btnrow"><button class="pri" id="dok">確定</button><button id="dno">${d.q.fight&&S.fight&&S.fight.src&&S.fight.src.opening?"不打了":"返回"}</button></div></div>`;
+    <div class="btnrow"><button class="pri" id="dok">確定：${res}</button><button id="dno">${d.q.fight&&S.fight&&S.fight.src&&S.fight.src.opening?"不打了":"返回"}</button></div></div>`;
 }
 function bindPanel(){
   const P=$("panel");
@@ -105,7 +105,7 @@ function bindPanel(){
 function renderSay(){
   if(S.phase!=="play"){$("say").innerHTML="";return}
   const on=AI.on(),dis=busyNow()?"disabled":"";
-  $("say").innerHTML=`<textarea id="sayt" rows="2" placeholder="想做什麼都可以，用一句話說。例如：去河邊／跟${esc((personByRole("friend")||{}).n||"她")}說話／我想偷偷跟蹤勇者" ${dis}></textarea>
+  $("say").innerHTML=`<textarea id="sayt" rows="2" placeholder="${on?`想做什麼都可以，用一句話說。例如：去河邊／跟${esc((personByRole("friend")||{}).n||"她")}說話／我想偷偷跟蹤勇者`:"沒設定 AI：只認「去河邊、睡覺、吃飯、休息、探索、打怪、人名、過到有事、打工」"}" ${dis}></textarea>
    <div class="row2"><button class="pri" id="sayb" ${dis}>${busy?"AI 想一下…":"送出"}</button>
    <span class="note">${on?"程式先認；認不出來才問 AI。成敗都是程式算。":"還沒設定 AI（⚙）：只認「去＋地點、睡、吃、休息、探索、打怪、人名、過到有事、打工」，其他用按鈕。"}</span></div>`;
   $("sayb").onclick=sendSay;
@@ -254,7 +254,7 @@ function sheetPanel(){
   sheet(`<h3>系統面板</h3>
     <div class="note">${grade()} 級・BP ${S.bp}${titleOf(S.bp)?`・${titleOf(S.bp)}`:""}・陣營 ${alignTag()}・榮譽 ${S.honor}／100（50 是中立）</div>
     <div class="bar"><i style="width:${S.honor}%"></i></div>
-    <div class="lbl">正在走的鐘</div>${clocks.length?clocks.map(c=>`<div class="note">${c.kind==="danger"?"⚠ ":"◇ "}${esc(EVENTS[c.ev].n)}${c.who&&S.people[c.who]?`（${esc(S.people[c.who].n)}）`:""}：${c.full?"滿了，等你到場":`${c.fill}/${c.seg}`}</div>`).join(""):`<div class="note">沒有。</div>`}
+    <div class="lbl">正在走的鐘</div><div class="note">⚠ 危機鐘、◇ 進度鐘。只有跟你有關的才會走（你在那裡、那個人在你身邊），每天睡醒擲骰往前走，你做的事也會推它。走滿＝事件，你到場就發生。</div>${clocks.length?clocks.map(c=>`<div class="note">${c.kind==="danger"?"⚠ ":"◇ "}${esc(EVENTS[c.ev].n)}${c.who&&S.people[c.who]?`（${esc(S.people[c.who].n)}）`:""}：${c.full?"滿了，等你到場":`${c.fill}/${c.seg}`}</div>`).join(""):`<div class="note">沒有。</div>`}
     <div class="lbl">廣播與傳聞</div>${nw.map(n=>`<div class="note">第${n.d}天〔${esc(n.kind)}〕${esc(n.t)}</div>`).join("")||`<div class="note">還沒有。</div>`}
     <div class="lbl">第一次（BP 只從這裡來）</div><table><tr><th></th>${GRADES.map(g=>`<th>${g}</th>`).join("")}</tr>${fk}</table>
     <div class="lbl">退休</div><div class="note">隨時都能退休。有 ${money(RETIRE_GOLD)} →「平凡的一生」，沒有 →「流浪在異世界」。</div>
@@ -269,7 +269,7 @@ function sheetMap(){
   sheet(`<h3>地圖</h3><div class="tutb"><ul><li>世界<ul><li>Atales 大陸<ul><li>Atales 帝國<ul>
     <li>邊境地方<ul>${area("邊境地方").map(pl).join("")}</ul></li>
     <li>王都地方<ul>${area("王都地方").map(pl).join("")}</ul></li></ul></li></ul></li></ul></li></ul></div>
-    <div class="note">路：${ROADS.filter(r=>S.visited[r[0]]||S.visited[r[1]]).map(r=>`${S.visited[r[0]]?PLACES[r[0]].n:"？？？"}—${S.visited[r[1]]?PLACES[r[1]].n:"？？？"}`).join("、")}</div>`);
+    <div class="note">走過的路：${ROADS.filter(r=>S.visited[r[0]]&&S.visited[r[1]]).map(r=>`${PLACES[r[0]].n}—${PLACES[r[1]].n}`).join("、")||"還沒有"}。「？？？」是還沒去過的地方，從「移動」看得到名字。</div>`);
 }
 function sheetEnds(){
   let m={};try{m=JSON.parse(localStorage.getItem("isekai1_ends")||"{}")}catch(e){}

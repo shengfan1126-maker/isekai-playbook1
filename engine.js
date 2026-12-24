@@ -447,7 +447,7 @@ function talkTo(id){
   if(firstTime&&(hasTag("鑑定眼")))t+=`（鑑定眼：他想要「${p.exp.want}」。）`;
   log(t,"story");
   if(!S.talked[id]&&p.rel>=2&&(p.rel<5||(p.rel===5&&p.exp.know))){S.talked[id]=1;p.relFill++;
-    const need=REL_SEG[p.rel]||8;if(p.relFill>=need){const c=addClock("rel_up",{who:id});if(c){c.seg=need;c.fill=need;c.full=true;queueEvent(c)}}}
+    const need=REL_SEG[p.rel]||8;log(`（${p.n}：${REL[p.rel]}，往下一階 ${Math.min(p.relFill,need)}/${need}）`,"sys");if(p.relFill>=need){const c=addClock("rel_up",{who:id});if(c){c.seg=need;c.fill=need;c.full=true;queueEvent(c)}}}
   if(p.role==="friend"){const c=clockByEv("childhood",id);if(c)tick(c,1)}
   useSlot(1);return {ok:true};
 }
