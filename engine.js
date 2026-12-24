@@ -218,6 +218,7 @@ function applyEff(eff,o){
   if(eff.split)doSplit(!!eff.lead);
   if(eff.join&&eff.join!==1)joinFaction(eff.join);
   if(eff.flag)S.flags[eff.flag]=1;
+  if(eff.small&&grade()==="F"){const h0=S.honor;S.honor=Math.min(100,S.honor+1);if(S.honor!==h0)log(`（幫了個小忙，榮譽 +1 → ${S.honor}；到 E 級以後小忙就不加了）`,"sys")}   // Michael 12-24 20:08
   if(eff.rescue){const p=classmates().find(x=>x.alive&&!x.role&&!x.captive&&x.at!==S.at&&!S.party.includes(x.id));if(p){p.at=S.at;expand(p);p.rel=Math.max(p.rel,4);log(`他是${p.n}。他現在信賴你。`,"sys")}}
   if(eff.free&&who){who.at=S.at;who.captive=false;news(`${who.n}被贖回來了。`)}
   if(eff.calm&&who){const c=clockByEv("grudge",who.id);if(c){c.fill=0;c.full=false;c.omened=false}}

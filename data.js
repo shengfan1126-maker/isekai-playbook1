@@ -1,6 +1,6 @@
 /* isekai-playbook1｜data.js：校車篇的固定資料（職業、金手指、地點、魔物、事件卡、物價）。
    規則見 設計/06_校車篇框架.md、05_clock規則.md、07_結局.md。只放資料，不放邏輯。 */
-const APP_VER="0.5";
+const APP_VER="0.6";
 const VER="0.1";                    // 存檔格式
 const GRADES=["F","E","D","C","B","A","S"];
 const gi=g=>Math.max(0,GRADES.indexOf(g));
@@ -260,7 +260,7 @@ const EVENTS={
  camp_daily:{n:"營地的小事",on:"place:camp",kind:"prog",seg:3,rate:1,anyone:1,omen:"",
   fire:"{p}來找你，說有件小事想請你幫忙。",
   ver:{great:"他說事後一定報答你。",good:"不是什麼大事。",normal:"他吞吞吐吐的。",bad:"他好像惹上了麻煩。"},
-  ch:[{t:"幫他",eff:{rel:1,note:"你幫他把事情弄好了。他看你的眼神不一樣了。"}},
+  ch:[{t:"幫他",eff:{rel:1,small:1,note:"你幫他把事情弄好了。他看你的眼神不一樣了。"}},
       {t:"幫，但要他欠你一次",eff:{owe:1,note:"他點點頭：「欠你一次。」"}},
       {t:"拒絕",eff:{note:"他說沒關係，走開了。"}}]},
  road_meet:{n:"路上碰到的人",on:"thing",where:"荒野",kind:"prog",seg:3,rate:1,omen:"",
