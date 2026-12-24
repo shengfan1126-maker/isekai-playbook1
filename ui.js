@@ -32,7 +32,7 @@ function renderPanel(){
   if(S.phase==="job"){
     h=`<div class="box"><b>〔系統〕選你的職業</b><div class="note">面板上浮出三個職業。也可以自己寫一個（程式照名字猜標籤）。</div>
       <div class="chips" style="margin:8px 0">${S.offer.map(n=>{const j=jobByName(n);return `<button data-job="${esc(n)}">${esc(n)}<br><small>${esc(j.tags.join("、"))}</small></button>`}).join("")}</div>
-      <button id="reroll" ${S.flags.reroll?"disabled":""}>${S.flags.reroll?"換一批（已經換過了）":"換一批（所有職業裡抽，只能換一次）"}</button>
+      <button id="reroll" ${(S.flags.reroll||0)>=10?"disabled":""}>${(S.flags.reroll||0)>=10?"換一批（10 次用完了）":`換一批（所有職業裡抽，還能換 ${10-(S.flags.reroll||0)} 次）`}</button>
       <div class="lbl">自創職業</div><input id="cjob" maxlength="10" placeholder="例如：幸運盜賊、鑑定師"><button id="cjobok" style="margin-top:4px">用這個</button></div>`;
   }else if(S.phase==="gift"){
     h=`<div class="box"><b>〔系統〕選一個金手指</b><div class="note">最後三個是「破壞型」：${esc(BROKEN_WARN)}</div>
@@ -78,7 +78,7 @@ function draftHtml(){
 function bindPanel(){
   const P=$("panel");
   P.querySelectorAll("[data-job]").forEach(b=>b.onclick=()=>act(()=>chooseJob(b.dataset.job)));
-  if($("reroll"))$("reroll").onclick=()=>act(()=>{S.offer=offerJobs();S.flags.reroll=1});
+  if($("reroll"))$("reroll").onclick=()=>act(()=>{if((S.flags.reroll||0)>=10)return;S.offer=offerJobs();S.flags.reroll=(S.flags.reroll||0)+1});
   if($("cjobok"))$("cjobok").onclick=()=>{const v=toTrad($("cjob").value).trim();if(!v){toast="先寫職業名";return refresh()}act(()=>chooseJob(v))};
   P.querySelectorAll("[data-gift]").forEach(b=>b.onclick=()=>{const k=b.dataset.gift,g=GIFTS.find(x=>x.k===k);
     if(g.broken&&giftArm!==k){giftArm=k;toast=BROKEN_WARN;return refresh()}giftArm=null;act(()=>chooseGift(k))});
