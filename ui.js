@@ -136,7 +136,8 @@ async function narrate(said){
   const fresh=S.log.filter(l=>(l.n||0)>narrFrom&&l.who!=="narr");if(!fresh.length)return;
   if(!fresh.some(l=>l.who==="story"))return;           // 只有系統訊息的不寫
   const anchor=fresh[fresh.length-1],prev=(S.log.filter(l=>l.who==="narr").slice(-1)[0]||{}).t||"";
-  try{const t=await aiNarrate(said,fresh.slice(-8).map(l=>l.t).join("\n"),prev);if(!t||t===prev)return;
+  const card=S.lastTalk&&(S.lastTalkN||0)>narrFrom?cardText(S.people[S.lastTalk]):"";
+  try{const t=await aiNarrate(said,fresh.slice(-8).map(l=>l.t).join("\n"),prev,card);if(!t||t===prev)return;
     const i=S.log.indexOf(anchor),e={n:anchor.n,d:anchor.d,s:anchor.s,t,who:"narr"};
     if(i<0)S.log.push(e);else S.log.splice(i+1,0,e);refresh()}catch(e){}
 }
@@ -185,14 +186,15 @@ function sheetMove(msg){
 function relLine(p){const need=REL_SEG[p.rel];return `${REL[p.rel]}${need&&p.rel>=2&&p.rel<6?`（${p.relFill}/${need}）`:""}`}
 function sheetPeople(msg){
   const tl=teachList(),hp=here(),pt=partyP();
-  const row=(p,inParty)=>{const e=p.exp,canT=tl.some(x=>x.p.id===p.id);
-    return `<div class="rr"><span><b>${esc(p.n)}</b> ${e?`${esc(p.job)}・${esc(p.tag)}`:"（還沒好好說過話）"}${p.captive?"・<b>被關著</b>":""}<br><small class="note">${relLine(p)}${e&&e.know?`・心結：${esc(e.knot)}`:""}${e&&(hasTag("鑑定眼"))?`・想要：${esc(e.want)}`:""}${(S.owe[p.id]||0)>0?`・你欠他 ${S.owe[p.id]}`:(S.owe[p.id]||0)<0?`・他欠你 ${-S.owe[p.id]}`:""}</small></span>
-      <span>${p.captive?"":`<button data-talk="${p.id}">說話</button>`}${!inParty&&!p.captive&&p.rel>=4&&S.party.length<3?`<button data-inv="${p.id}">入隊</button>`:""}${canT?`<button data-teach="${p.id}">學</button>`:""}${inParty?`<button data-dis="${p.id}">離隊</button>`:""}</span></div>`};
-  const others=Object.values(S.people).filter(p=>p.alive&&p.at!==S.at&&!S.party.includes(p.id));
-  sheet(`<h3>人</h3>${lockNote()}${sNote(msg)}<div class="note">說話一天每人算一次關係進度；到「信賴」才肯入隊（最多 3 人）；「陌生」以上、他會你不會的，可以付學費學。</div>
+  const row=(p,inParty)=>{const e=p.exp,canT=tl.some(x=>x.p.id===p.id),eye=hasTag("鑑定眼");
+    const card=[e?`個性：${esc(p.persona)}`:"",e&&p.debt?`舊帳：${esc(p.debt)}`:"",e&&(p.rel>=3||eye)?`想要：${esc(e.want)}`:"",e&&(p.rel>=4||eye)&&p.fear?`怕：${esc(p.fear)}`:"",e&&(p.rel>=4||eye)&&p.bottom?`底線：${esc(p.bottom)}`:"",e&&e.know?`心結：${esc(e.knot)}`:""].filter(Boolean).join("・");
+    return `<div class="rr"><span><b>${esc(p.n)}</b> ${esc(p.job)}・${pGrade(p)} 級 BP ${p.bp}${p.world?"（世界的人，看不見自己的面板）":""}${p.captive?"・<b>被關著</b>":""}<br><small class="note">${relLine(p)}${(S.owe[p.id]||0)>0?`・你欠他 ${S.owe[p.id]}`:(S.owe[p.id]||0)<0?`・他欠你 ${-S.owe[p.id]}`:""}${card?"<br>"+card:e?"":"<br>還沒好好說過話"}</small></span>
+      <span>${p.captive?"":`<button data-talk="${p.id}">說話</button>`}${!inParty&&!p.captive&&!p.world&&p.rel>=4&&S.party.length<3?`<button data-inv="${p.id}">入隊</button>`:""}${canT?`<button data-teach="${p.id}">學</button>`:""}${inParty?`<button data-dis="${p.id}">離隊</button>`:""}</span></div>`};
+  const cls=classmates().filter(p=>p.alive);
+  sheet(`<h3>人</h3>${lockNote()}${sNote(msg)}<div class="note">同學的面板互相看得見：職業、BP 都是公開的。說話一天每人算一次關係進度；到「信賴」才肯入隊（最多 3 人）；「友好」以上、他會你不會的，可以付學費學。</div>
     ${pt.length?`<div class="lbl">隊伍</div>`+pt.map(p=>row(p,true)).join(""):""}
     <div class="lbl">這裡（${esc(PLACES[S.at].n)}）</div>${hp.map(p=>row(p,false)).join("")||`<div class="note">沒有人。</div>`}
-    <div class="lbl">其他同學</div><div class="note">${others.length} 人不在這裡。${S.split?"分裂之後各派散開了，打聽消息看系統面板的廣播。":""}</div>`,sheetPeople);
+    <details class="tut"><summary>全班面板（${cls.length} 人）</summary><div class="tutb">${cls.map(p=>`<div class="note"><b>${esc(p.n)}</b> ${esc(p.job)}・${pGrade(p)} 級 BP ${p.bp}・${REL[p.rel]}・${S.party.includes(p.id)?"在隊上":p.at===S.at?"在這裡":p.exp||!S.split?esc(PLACES[p.at].n):"不知道在哪"}${p.captive?"（被關著）":""}</div>`).join("")}</div></details>`,sheetPeople);
   const B=$("sbody"),dis=busyNow();
   B.querySelectorAll("[data-talk]").forEach(b=>{b.disabled=dis;b.onclick=()=>sAct(()=>talkTo(b.dataset.talk))});
   B.querySelectorAll("[data-inv]").forEach(b=>{b.disabled=dis;b.onclick=()=>sAct(()=>invite(b.dataset.inv))});

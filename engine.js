@@ -67,25 +67,33 @@ function genClass(){
   const used=new Set();
   const nm=g=>{for(let i=0;i<50;i++){const n=pick(SURNAMES)+pick(g==="女"?GIVEN_F:GIVEN_M);if(!used.has(n)){used.add(n);return n}}return "某某"};
   for(let i=0;i<35;i++){
-    const g=rng()<0.5?"女":"男", lean=wpick(LEAN_W), job=pick(ALL_JOBS).n;
-    S.people["p"+i]={id:"p"+i,n:nm(g),g,job,bp:rint(3,8),tag:pick(PERSON_TAGS),lean,at:"camp",rel:2,relFill:0,exp:null,alive:true,role:null};
+    const g=rng()<0.5?"女":"男", job=pick(ALL_JOBS).n;
+    S.people["p"+i]=Object.assign({id:"p"+i,n:nm(g),g,job,bp:rint(3,8),at:"camp",rel:2,relFill:0,exp:null,alive:true,role:null},card());
   }
   const ids=Object.keys(S.people);
   const setRole=(i,role,o)=>Object.assign(S.people[ids[i]],{role},o);
-  setRole(0,"friend",{g:"女",rel:4,tag:"溫柔",lean:"聖母"});           // 青梅竹馬：開場關係就很高
-  setRole(1,"bully",{g:"男",tag:"不良",lean:"盜賊團",bp:7});
-  setRole(2,"hero",{g:"男",job:"勇者",tag:"愛出頭",lean:"勇者",bp:10});
-  setRole(3,"nice",{g:"男",tag:"老好人",lean:"留守"});
+  setRole(0,"friend",Object.assign(card(pick(["老好人","聖母心","嘴巴壞","冷靜派"])),{g:"女",rel:4,job:"牧師",lean:"聖母",debt:"你抄了他三年的作業，還欠他一頓烤肉"}));   // 青梅竹馬：開場關係就很高
+  setRole(1,"bully",Object.assign(card("不良"),{g:"男",lean:"盜賊團",bp:7,debt:"大二那年他堵過你，逼你幫他寫報告"}));
+  setRole(2,"hero",Object.assign(card("愛出頭"),{g:"男",job:"勇者",lean:"勇者",bp:10}));
+  setRole(3,"nice",Object.assign(card("老好人"),{g:"男",lean:"留守"}));
   [0,1,2,3].forEach(i=>{const p=S.people[ids[i]];used.delete(p.n);p.n=nm(p.g)});
+  // 世界 NPC（Muse 的例子）：有面板但自己看不見；不屬於班上，不分派
+  S.people.qm={id:"qm",n:"老軍需官",g:"男",job:"軍需官",bp:25,persona:"冷靜派",tag:"冷靜",lean:"留守",world:1,at:"village",rel:2,relFill:0,exp:null,alive:true,role:"qm",
+    debt:null,fear:"稅吏",bottom:"不賒帳",scar:"左手少了兩根指頭",want0:"把店盤掉，回王都"};
 }
+/* 同學卡：個性、標籤、派、舊帳、怕、底線（Muse 的同學卡欄位） */
+function card(k){const P=PERSONAS.find(x=>x.k===k)||pick(PERSONAS);
+  return {persona:P.k,tag:pick(P.tags),lean:rng()<0.5?pick(P.lean):wpick(LEAN_W),debt:pick(DEBTS),fear:pick(FEARS),bottom:pick(BOTTOMS).t}}
+const personaOf=p=>PERSONAS.find(x=>x.k===p.persona)||PERSONAS[15];
+const classmates=()=>Object.values(S.people).filter(p=>!p.world);
 const personByRole=r=>S&&Object.values(S.people).find(p=>p.role===r);
 const pGrade=p=>gradeOfBp(p.bp);
 const here=()=>Object.values(S.people).filter(p=>p.alive&&p.at===S.at&&!S.party.includes(p.id));
 const partyP=()=>S.party.map(id=>S.people[id]).filter(Boolean);
 function expand(p){
   if(p.exp)return;
-  const j=jobByName(p.job)||{tags:[],sk:[["拳腳","戰鬥"]]};
-  p.exp={want:rng()<0.5?FACTIONS[p.lean].want:pick(WANTS),knot:pick(KNOTS),know:false,tags:uniq([p.tag,...j.tags]),
+  const j=jobByName(p.job)||(p.role==="qm"?{tags:["冷靜"],sk:[["戰場包紮","治療"],["估價","找東西"]]}:{tags:[],sk:[["拳腳","戰鬥"]]});
+  p.exp={want:p.want0||(rng()<0.5?FACTIONS[p.lean].want:pick(WANTS)),knot:pick(KNOTS),know:false,tags:uniq([p.tag,...j.tags]),
     skills:j.sk.map(s=>({n:s[0],acts:s.slice(1),lv:pGrade(p)}))};
   if(p.role==="bully")addClock("bully_food",{who:p.id});
   if(p.role==="friend")addClock("childhood",{who:p.id});
@@ -206,10 +214,11 @@ function applyEff(eff,o){
   if(eff.clock){const c=clockByEv(eff.clock.id,eff.clock.who)||addClock(eff.clock.id,{who:eff.clock.who||(who&&who.id)});if(c)tick(c,eff.clock.add||1)}
   if(eff.owe&&who)S.owe[who.id]=(S.owe[who.id]||0)-1;
   if(o.who===undefined&&eff.owe&&S.ev&&S.ev.who)S.owe[S.ev.who]=(S.owe[S.ev.who]||0)-1;           // 負數＝他欠你
-  if(eff.lead){S.flags.lead=1;Object.values(S.people).filter(p=>p.alive&&(p.lean==="留守"||p.lean==="聖母")).forEach(p=>{if(p.rel<3)p.rel=3})}
+  if(eff.lead){S.flags.lead=1;classmates().filter(p=>p.alive&&(p.lean==="留守"||p.lean==="聖母")).forEach(p=>{if(p.rel<3)p.rel=3})}
   if(eff.split)doSplit(!!eff.lead);
   if(eff.join&&eff.join!==1)joinFaction(eff.join);
-  if(eff.rescue){const p=Object.values(S.people).find(x=>x.alive&&!x.role&&!x.captive&&x.at!==S.at&&!S.party.includes(x.id));if(p){p.at=S.at;expand(p);p.rel=Math.max(p.rel,4);log(`他是${p.n}。他現在信賴你。`,"sys")}}
+  if(eff.flag)S.flags[eff.flag]=1;
+  if(eff.rescue){const p=classmates().find(x=>x.alive&&!x.role&&!x.captive&&x.at!==S.at&&!S.party.includes(x.id));if(p){p.at=S.at;expand(p);p.rel=Math.max(p.rel,4);log(`他是${p.n}。他現在信賴你。`,"sys")}}
   if(eff.free&&who){who.at=S.at;who.captive=false;news(`${who.n}被贖回來了。`)}
   if(eff.calm&&who){const c=clockByEv("grudge",who.id);if(c){c.fill=0;c.full=false;c.omened=false}}
   if(eff.leave&&who){S.party=S.party.filter(id=>id!==who.id);who.at=pick(["village","forest","camp"])}
@@ -340,6 +349,7 @@ function absorb(item){const c=(S.cores||{})[item];if(!c||!(S.items[item]>0))retu
   const have=S.skills.find(s=>s.n===c.sk[0]);if(have&&gi(have.lv)>=gi(GRADES[Math.min(gi(c.lv),gi(skCap()))]))return {err:`「${c.sk[0]}」你已經會了，吸收也沒用。魔核可以拿去店裡賣。`};
   S.items[item]--;if(!S.items[item])delete S.items[item];learn(c.sk[0],c.sk.slice(1),c.lv);useSlot(1);return {ok:true}}
 function knockedOut(by){   // Claude 定（v0.1）：HP 歸零＝倒下，不是死；醒來在營地或村子，多一條「重傷」
+  partyP().forEach(p=>log(fill(`你倒下的時候，{p}${personaOf(p).stress}。`,{p:p.n}),"story"));
   S.fight=null;S.draft=null;S.hp=1;if(!hasTag("重傷"))S.tags.push("重傷");
   const to=S.visited.village?"village":"camp";S.at=to;S.party.forEach(id=>S.people[id].at=to);
   log(`你被${by}打倒了。醒來的時候，人在${PLACES[to].n}。身上多了〔重傷〕（要神殿或治療職業才能治）。`,"story");
@@ -378,15 +388,15 @@ function nextDay(slept,good){
 /* ───── 全班分裂（各派照自己的欲求散開） ───── */
 function doSplit(led,bg){
   if(S.split)return;S.split=true;
-  Object.values(S.people).forEach(p=>{if(!p.alive||S.party.includes(p.id))return;
+  classmates().forEach(p=>{if(!p.alive||S.party.includes(p.id))return;
     if(led&&(p.lean==="留守"||p.lean==="聖母"))return;
     const to=FACTIONS[p.lean].to;p.at=to||pick(["village","river","forest","ruin"]);});
-  const n=k=>Object.values(S.people).filter(p=>p.lean===k).length;
+  const n=k=>classmates().filter(p=>p.lean===k).length;
   news(`全班分裂了：${Object.keys(FACTIONS).filter(k=>n(k)).map(k=>`${FACTIONS[k].n} ${n(k)} 人`).join("、")}。`);
   if(bg)log("〔廣播〕你不在的時候，營地分成好幾派散開了。","news");
   const c=clockByEv("camp_chaos");if(c){c.done=true;S.pending=S.pending.filter(k=>k!==c.key)}
   // 分裂之後：盜賊團抓了一個同學去換錢（贖金事件掛在山寨）
-  const vic=Object.values(S.people).find(p=>p.alive&&!p.role&&!S.party.includes(p.id)&&p.lean==="留守");
+  const vic=classmates().find(p=>p.alive&&!p.role&&!S.party.includes(p.id)&&p.lean==="留守");
   if(vic){vic.at="bandit";vic.captive=true;const r=addClock("ransom",{who:vic.id});if(r){r.on={t:"place",id:"bandit"};tick(r,2);tick(r,2)}}
   addClock("hero_recruit");
 }
@@ -426,6 +436,7 @@ function arrive(to){
   if(to==="ruin")addClock("stone");
   if(to==="village"){addClock("board_help");addClock("caravan")}
   if(to==="forest")addClock("hurt_mate");
+  if(to==="bandit"){const c=clockByEv("qm_deliver");if(c)tick(c,1)}
   if(to==="forest"&&canBeast())addClock("beast_talk");
 }
 function explore(){
@@ -441,15 +452,32 @@ function hunt(){
   S.stats.menu++;const want=pl.mons.filter(m=>S.jobs.some(j=>!j.done&&j.kind==="kill"&&j.what===m));
   startFight({mon:want.length&&rng()<0.6?pick(want):pick(pl.mons)});return {fight:true};
 }
+/* 話從卡長出來（Michael 12-24 19:39）：態度一句、想要一句、舊帳或身上的鐘一句 */
+function talkLines(p,firstTime){
+  const P=personaOf(p),L=[];
+  L.push(`${firstTime?"你第一次好好跟{p}說話。":""}{p}${P.say}，${STANCE[p.rel]||STANCE[2]}。`);
+  if(p.exp.want&&(p.rel>=3||hasTag("鑑定眼")))L.push(pick(WANT_SAY).replace("{w}",p.exp.want));
+  else if(rng()<0.5)L.push(pick(WANT_HINT));
+  const c=S.clocks.find(x=>x.who===p.id&&!x.done&&x.fill>0&&EVENTS[x.ev].omen&&x.ev!=="rel_up");
+  if(c)L.push(EVENTS[c.ev].omen);
+  else if(p.scar&&firstTime)L.push(`你注意到他${p.scar}。他的面板浮在頭上——${pGrade(p)} 級——他自己看不見。`);
+  else if(p.debt&&(firstTime||rng()<0.25))L.push(`你想起來：${p.debt}。`);
+  if(p.rel>=4&&!p.exp.know&&!p.world&&rng()<0.3){p.exp.know=true;L.push(`{p}說了一件沒跟別人說過的事：他${p.exp.knot.replace("他／她","他")}。`)}
+  return L.join("");
+}
+function qmTalk(p){
+  if(!S.flags.qm_asked){S.flags.qm_asked=1;const c=addClock("qm_debt",{who:p.id});if(c){c.fill=c.seg;c.full=true;queueEvent(c)}return}
+  if(S.flags.qm_done&&!S.flags.qm_paid){S.flags.qm_paid=1;S.gear.w=gi(S.gear.w||"F")>=gi("E")?S.gear.w:"E";relStep(p,1);
+    log("你把話帶到了。老軍需官點點頭，從櫃台後面拿出一把劍：「說好的。」（武器換成 E 級）","story")}
+}
 function talkTo(id){
   const p=S.people[id];if(!p||!p.alive)return {err:"人不在"};
   if(p.at!==S.at&&!S.party.includes(id))return {err:`${p.n}不在這裡`};
   if(p.captive)return {err:`${p.n}被關著`};
   S.stats.menu++;
-  const firstTime=!p.exp;expand(p);
-  let t=firstTime?`你第一次好好跟${p.n}說話。${p.n}是${p.job}，${p.tag}。`:`你跟${p.n}聊了一陣。`;
-  if(firstTime&&(hasTag("鑑定眼")))t+=`（鑑定眼：他想要「${p.exp.want}」。）`;
-  log(t,"story");
+  const firstTime=!p.exp;expand(p);S.lastTalk=id;S.lastTalkN=(S.logN||0)+1;
+  log(fill(talkLines(p,firstTime),{p:p.n}),"story");
+  if(p.role==="qm")qmTalk(p);
   if(!S.talked[id]&&p.rel>=2&&(p.rel<5||(p.rel===5&&p.exp.know))){S.talked[id]=1;p.relFill++;
     const need=REL_SEG[p.rel]||8;log(`（${p.n}：${REL[p.rel]}，往下一階 ${Math.min(p.relFill,need)}/${need}）`,"sys");if(p.relFill>=need){const c=addClock("rel_up",{who:id});if(c){c.seg=need;c.fill=need;c.full=true;queueEvent(c)}}}
   if(p.role==="friend"){const c=clockByEv("childhood",id);if(c)tick(c,1)}
@@ -459,7 +487,9 @@ function eatWith(id){if(!["早飯","晚飯"].includes(SLOTS[S.slot]))return {err
 function invite(id){
   const p=S.people[id];if(!p||p.at!==S.at)return {err:"人不在"};
   if(S.party.length>=3)return {err:"隊伍最多 3 個人"};
+  if(p.world)return {err:`${p.n}走不開，他還有店要顧`};
   if(p.rel<4)return {err:`${p.n}對你還只是「${REL[p.rel]}」，要到「信賴」才會答應`};
+  const B=BOTTOMS.find(b=>b.t===p.bottom);if(B&&B.chk==="badname"&&S.honor<35)return {err:fill(`{p}搖頭：他${p.bottom}。（你的榮譽 ${S.honor}）`,{p:p.n})};
   S.party.push(id);expand(p);addClock("grudge",{who:id});log(`${p.n}加入了你的隊伍。`,"sys");useSlot(1);return {ok:true};
 }
 function dismiss(id){S.party=S.party.filter(x=>x!==id);const p=S.people[id];if(p)log(`${p.n}離開了隊伍，留在${PLACES[S.at].n}。`,"sys");return {ok:true}}

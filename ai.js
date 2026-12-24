@@ -31,8 +31,19 @@ async function aiParse(text){
 }
 const NARR_SYS=`你是「校車轉生」的旁白。主角和全班同學坐的大巴翻進了異世界。
 用繁體中文寫 1～3 句，描述剛剛發生的事。只能描述【結果】裡寫到的東西：不要加任何新的物品、數字、人物、技能；不要替玩家決定下一步；不要寫選項。`;
-async function aiNarrate(said,result,prev){
-  const msgs=[{role:"system",content:NARR_SYS+'\n上一段旁白寫過的事不要再寫。只輸出 JSON：{"story":"故事內容"}'},{role:"user",content:`${prev?`【上一段旁白】${prev}\n`:""}【玩家說】${said||"（用按鈕行動）"}\n【結果】${result}`}];
+/* 同學卡給 AI 演（Michael 12-24 19:39）：只給玩家現在該知道的部分 */
+function cardText(p){
+  if(!p||!p.exp)return "";const e=p.exp,P=personaOf(p),eye=hasTag("鑑定眼");
+  const L=[`${p.n}（${p.g}，${p.world?"這個世界的人，看不見自己的面板":"主角的大學同學，成年人"}）`,`職業 ${p.job}・${pGrade(p)} 級`,`個性：${P.k}（說話：${P.say}；壓力大時：${P.stress}）`,`對主角：${REL[p.rel]}`];
+  if(p.debt)L.push(`跟主角的舊帳：${p.debt}`);
+  if(p.scar)L.push(`外表：${p.scar}`);
+  if(p.rel>=3||eye)L.push(`想要：${e.want}（可以說出來）`);else L.push(`想要：${e.want}（還不肯說，只能暗示）`);
+  if(e.know)L.push(`心結：${e.knot}（已經說過）`);
+  if(p.rel>=4||eye)L.push(`怕：${p.fear}；底線：${p.bottom}`);
+  return L.join("\n");
+}
+async function aiNarrate(said,result,prev,card){
+  const msgs=[{role:"system",content:NARR_SYS+'\n有【同學卡】時照卡演這個人：可以寫他一兩句對白，口氣照個性；卡上寫「還不肯說」的不能說破；大部分同學是普通人；個性是中二宅的就照中二演。\n上一段旁白寫過的事不要再寫。只輸出 JSON：{"story":"故事內容"}'},{role:"user",content:`${prev?`【上一段旁白】${prev}\n`:""}${card?`【同學卡】\n${card}\n`:""}【玩家說】${said||"（用按鈕行動）"}\n【結果】${result}`}];
   const res=await callModel(msgs,600,r=>{const o=parseObjs(r.txt).find(x=>x&&x.story);if(o)return String(o.story);if(/[\u4e00-\u9fff]/.test(r.txt)&&!r.txt.includes("{"))return r.txt;throw new Error("沒有故事")});
   return res.val;
 }
