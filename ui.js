@@ -11,6 +11,7 @@ function load(){try{const t=ls.g(SAVE_KEY);if(t){const o=JSON.parse(t);if(o&&o.v
 
 /* ───── 狀態 ───── */
 const BAD_SHOW=["疲累","重傷","單手","跛腳","瞎了一隻眼","變醜"];
+const BAD_HINT={疲累:"沒住旅館、沒有露宿裝備、或整夜沒睡就會累；按「休息」或好好睡一晚就消",重傷:"要到神殿治"};
 function renderStatus(){
   if(!S.job){$("status").innerHTML=`<div class="row"><span>第 <b>${S.day}</b> 天 ${SLOTS[S.slot]}</span><span>${esc(PLACES[S.at].n)}</span></div>`;return}
   const t=titleOf(S.bp),bad=S.tags.filter(x=>BAD_SHOW.includes(x));
@@ -18,7 +19,7 @@ function renderStatus(){
   $("status").innerHTML=`<div class="row"><span>第 <b>${S.day}</b> 天・${SLOTS[S.slot]}</span><span>${esc(PLACES[S.at].n)}</span><span class="note">魔王復活倒數 ${left} 天</span></div>
   <div class="row"><span><b>${grade()}</b> 級 BP <b>${S.bp}</b>${t?`（${t}）`:""}</span><span>HP <b>${S.hp}</b>/${hpMax()}</span><span>MP <b>${inf()?"∞":S.mp}</b>/${inf()?"∞":mpMax()}</span><span>${broken("money")?"錢 ∞":money(S.silver)}</span><span>幸運 ${S.luck} 顆骰</span>${S.flags.keyOn?`<span>鑰匙 ${keysN()}／5</span>`:""}</div>
   <div class="note">${esc(S.job)}・${esc(S.gift?S.gift.n:"")}・${alignTag()}・榮譽 ${S.honor}${S.faction?`・${FACTIONS[S.faction].n}`:""}・隊伍 ${S.party.length?partyP().map(p=>esc(p.n)).join("、"):"一個人"}</div>
-  ${bad.length?`<div class="note bad-t">${bad.map(x=>`〔${x}〕`).join("")}</div>`:""}`;
+  ${bad.length?`<div class="note bad-t">${bad.map(x=>`〔${x}〕${BAD_HINT[x]?`<small>${BAD_HINT[x]}</small>`:""}`).join(" ")}</div>`:""}`;
 }
 const LOG_CLS={story:"story",sys:"act",news:"letter",you:"act",narr:"narr"};
 function renderLog(){
@@ -272,6 +273,7 @@ function sheetPanel(){
     <div class="lbl">第一次（BP 只從這裡來）</div><table><tr><th></th>${GRADES.map(g=>`<th>${g}</th>`).join("")}</tr>${fk}</table>
     ${S.flags.keyOn?`<div class="lbl">鑰匙 ${keysN()}／5</div><div class="note">${Object.keys(KEY_NAMES).map(k=>`${S.keys&&S.keys[k]?"✔":"□"} ${KEY_NAMES[k]}`).join("<br>")}</div>${keysN()>=5?`<button id="gate" class="pri" ${busyNow()?"disabled":""}>穿過金大門（晉見女神）</button>`:""}`:""}
     ${broken("far")||broken("omni")?`<div class="lbl">千里眼</div><div class="note">末日之獸在：${S.flags.beastAt?esc(PLACES[S.flags.beastAt].n):"？"}；五把鑰匙：世界盡頭的海岬、末日之獸的頭頂、死亡石陣、火山中央、閃電之雲。</div>`:""}
+    ${S.jobs.filter(j=>!j.done).length?`<div class="lbl">接了的委託</div>`+S.jobs.filter(j=>!j.done).map(j=>`<div class="note">${esc(j.t)}：${j.kind==="gather"?Math.min(j.n,S.items[j.what]||0):j.got}/${j.n}${j.kind==="kill"?`・去${Object.keys(PLACES).filter(k=>(PLACES[k].mons||[]).includes(j.what)).map(k=>PLACES[k].n).join("或")}打`:"・在野外探索時撿"}；做完回有委託板的地方交</div>`).join(""):""}
     <div class="lbl">退休</div><div class="note">隨時都能退休：有房子（王都的宅邸）→「富裕」；不到 5 金 →「流浪者」；其他 →「平凡的一生」。</div>
     <button id="retire" class="bad">${retireArm?"再按一次：確定退休（遊戲結束）":"退休"}</button>
     ${broken("omni")?`<div class="lbl">全知全能：前往任何結局</div>${ENDINGS.map(e=>`<button data-omni="${e.k}" class="bad" style="margin:2px">${esc(e.n)}</button>`).join("")}`:""}`,sheetPanel);

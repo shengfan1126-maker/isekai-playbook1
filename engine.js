@@ -92,6 +92,7 @@ function genClass(){
   // 世界 NPC（Muse 的例子）：有面板但自己看不見；不屬於班上，不分派
   S.people.qm={id:"qm",n:NPC_NAMES[0],g:"男",job:"軍需官",bp:25,persona:"冷靜派",tag:"冷靜",lean:"留守",world:1,at:"village",rel:2,relFill:0,exp:null,alive:true,role:"qm",
     debt:null,fear:"稅吏",bottom:"不賒帳",scar:"左手少了兩根指頭",want0:"把店盤掉，回王都"};
+  WORLD_NPCS.forEach(n=>{const P=PERSONAS.find(x=>x.k===n.persona);S.people[n.id]={id:n.id,n:n.n,g:n.g,job:n.job,bp:n.bp,persona:n.persona,tag:P?P.tags[0]:"冷靜",lean:"留守",world:1,at:n.at,rel:2,relFill:0,exp:null,alive:true,role:"npc",debt:null,want0:n.want,npc:n.id}});
 }
 /* 同學卡：個性、標籤、派、舊帳、怕、底線（Muse 的同學卡欄位） */
 function card(k){const P=PERSONAS.find(x=>x.k===k)||pick(PERSONAS.filter(x=>!x.special));
@@ -114,7 +115,8 @@ const here=()=>Object.values(S.people).filter(p=>p.alive&&p.at===S.at&&!S.party.
 const partyP=()=>S.party.map(id=>S.people[id]).filter(Boolean);
 function expand(p){
   if(p.exp)return;
-  const j=jobByName(p.job)||(p.role==="qm"?{tags:["冷靜"],sk:[["戰場包紮","治療"],["估價","找東西"]]}:{tags:[],sk:[["徒手格鬥","戰鬥"]]});
+  const wn=p.npc&&WORLD_NPCS.find(x=>x.id===p.npc);
+  const j=wn?{tags:[],sk:wn.sk}:jobByName(p.job)||(p.role==="qm"?{tags:["冷靜"],sk:[["戰場包紮","治療"],["估價","找東西"]]}:{tags:[],sk:[["徒手格鬥","戰鬥"]]});
   p.exp={want:p.want0||(rng()<0.5?FACTIONS[p.lean].want:pick(WANTS)),knot:pick(KNOTS),know:false,tags:uniq([p.tag,...j.tags]),
     skills:j.sk.map(s=>({n:s[0],acts:s.slice(1),lv:pGrade(p)}))};
   if(p.role==="bully")addClock("bully_food",{who:p.id});
@@ -509,8 +511,10 @@ function explore(){
   const ptc=S.clocks.find(c=>!c.done&&!c.full&&c.kind==="prog"&&c.on.t==="place"&&c.on.id===S.at);
   if(ptc){const E=EVENTS[ptc.ev];tick(ptc,2);log(ptc.full?`你在${pl.n}找到了：${E.n}。`:`你在${pl.n}四處看看。${E.omen||"好像有什麼事。"}（${E.n} ${ptc.fill}/${ptc.seg}）`,"story");useSlot(1);return {ok:true}}
   if(pl.mons&&rng()<0.5){const m=pick(pl.mons);startFight({mon:m});return {fight:true}}
-  if(["村","城"].includes(pl.kind)){const heard=S.heard||(S.heard=[]);const own=(PLACE_RUMORS[S.at]||[]).filter(t=>!heard.includes(t));const left=own.length?own:TOWN_RUMORS.filter(t=>!heard.includes(t));
-    if(left.length){const t=pick(left);heard.push(t);log(`你在${pl.n}逛了一圈，聽到一件事。`,"story");news(t,"傳聞")}else log(`你在${pl.n}逛了一圈，聽到的都是講過的事。`,"story");useSlot(1);return {ok:true}}
+  if(["村","城"].includes(pl.kind)){const np=here().find(p=>p.npc&&!p.exp);
+    if(np&&rng()<0.7){log(fill(`你在${pl.n}逛了一圈。${np.job}{p}好像有話想說。（「人」裡找他說話）`,{p:np.n}),"story");useSlot(1);return {ok:true}}
+    const heard=S.heard||(S.heard=[]);const left=TOWN_RUMORS.filter(t=>!heard.includes(t));
+    if(left.length){const t=pick(left);heard.push(t);log(`你在${pl.n}逛了一圈。${t}`,"story")}else log(`你在${pl.n}逛了一圈，聽到的都是講過的事。`,"story");useSlot(1);return {ok:true}}
   const finds=S.at==="river"?"藥草":S.at==="forest"||S.at==="deep"?"木材":"石頭";
   if(!addItem(finds)){useSlot(1);return {ok:true}}log(`你在${pl.n}四處看看，撿到一份${finds}。`,"story");boardProgress("gather",finds);useSlot(1);return {ok:true};
 }
@@ -551,6 +555,7 @@ function talkTo(id){
   const firstTime=!p.exp;expand(p);S.lastTalk=id;S.lastTalkN=(S.logN||0)+1;
   log(fill(talkLines(p,firstTime),{p:p.n}),"story");
   if(p.role==="qm")qmTalk(p);
+  if(p.npc&&firstTime){const wn=WORLD_NPCS.find(x=>x.id===p.npc);if(wn&&wn.tell){log(fill(wn.tell,{p:p.n}),"story");(S.heard||(S.heard=[])).push(wn.tell)}}
   if(!S.talked["d"+id]&&p.rel>=3&&(p.dark||0)>=3){S.talked["d"+id]=1;darken(p,-1);log(fill("{p}跟你說完話，臉色好了一點。",{p:p.n}),"story")}
   if(!S.talked[id]&&p.rel>=2&&(p.rel<5||(p.rel===5&&p.exp.know))){S.talked[id]=1;p.relFill++;
     const need=REL_SEG[p.rel]||8;log(`（${p.n}：${REL[p.rel]}，往下一階 ${Math.min(p.relFill,need)}/${need}）`,"sys");if(p.relFill>=need){const c=addClock("rel_up",{who:id});if(c){c.seg=need;c.fill=need;c.full=true;queueEvent(c)}}}
