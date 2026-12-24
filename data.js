@@ -1,12 +1,12 @@
 /* isekai-playbook1｜data.js：校車篇的固定資料（職業、金手指、地點、魔物、事件卡、物價）。
    規則見 設計/06_校車篇框架.md、05_clock規則.md、07_結局.md。只放資料，不放邏輯。 */
-const APP_VER="0.15";
+const APP_VER="0.16";
 const VER="0.1";                    // 存檔格式
 const GRADES=["F","E","D","C","B","A","S"];
 const gi=g=>Math.max(0,GRADES.indexOf(g));
 const SLOTS=["起床","早飯","上午","中午","下午","晚飯","守夜","睡前"];
 const BP_AT=[1,10,20,30,40,50,70];  // F 1～9、E 10～、D 20～、C 30～、B 40～（聖者）、A 50～、S 70～；魔王 99
-const BP_GIVE=[1,1,2,3,3,4,5];      // 「第一次」：v0.14 調慢（Michael 12-25 00:28 選 A）：原本 F1…S7，改成 F1 E1 D2 C3 B3 A4 S5；全部拿滿 95
+const BP_GIVE=[1,2,2,3,4,5,6];      // 「第一次」：v0.14 調慢成 1,1,2,3,3,4,5；Michael 00:48「稍微太慢了」→ v0.16 取中間：F1 E2 D2 C3 B4 A5 S6，全部拿滿 115
 const FIRST_KINDS=["戰鬥","委託","人","探索","試煉"];
 const TITLES=[[10,"聖者候補"],[40,"聖者"],[70,"八聖級"],[80,"至尊聖王級"]];
 const DAYS_TO_DEMON=365;
