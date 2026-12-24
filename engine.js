@@ -1,0 +1,585 @@
+/* isekai-playbook1｜engine.js：規則全部在這裡（不碰畫面）。核心三件：代價、判定、事件。
+   沒有屬性、判定不擲骰；唯一的骰子是幸運（BitD 運氣擲骰）。clock 規則見 設計/05_clock規則.md。 */
+let S=null;
+
+/* ───── 亂數（存在存檔裡：隨機只發生一次，重讀不會變） ───── */
+function rng(){S.r=(S.r+0x6D2B79F5)|0;let t=S.r;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}
+const rint=(a,b)=>a+Math.floor(rng()*(b-a+1));
+const pick=a=>a[Math.floor(rng()*a.length)];
+function wpick(o){const ks=Object.keys(o),tot=ks.reduce((s,k)=>s+o[k],0);let x=rng()*tot;for(const k of ks){x-=o[k];if(x<0)return k}return ks[ks.length-1]}
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+
+/* ───── 等級、HP、MP ───── */
+const gradeOfBp=bp=>{let g=0;BP_AT.forEach((t,i)=>{if(bp>=t)g=i});return GRADES[g]};
+const grade=()=>gradeOfBp(S.bp);
+const hpMax=()=>25+8*gi(grade());
+const mpMax=()=>8+2*gi(grade());
+const titleOf=bp=>{let t="";TITLES.forEach(([b,n])=>{if(bp>=b)t=n});return t};
+const money=s=>{s=Math.max(0,Math.round(s));const g=Math.floor(s/100),v=s%100;return g&&v?`${g} 金 ${v} 銀`:g?`${g} 金`:`${v} 銀`};
+const broken=k=>S.gift&&S.gift.k===k;
+const hasTag=t=>S.tags.includes(t);
+const canBeast=()=>hasTag("動物溝通")||broken("beast")||(S.gift&&S.gift.k==="beast");
+
+/* ───── 紀錄、廣播 ───── */
+function log(t,who){S.logN=(S.logN||0)+1;S.log.push({n:S.logN,d:S.day,s:S.slot,t,who:who||"sys"});if(S.log.length>400)S.log.splice(0,S.log.length-400)}
+function news(t,kind){S.news.push({d:S.day,t,kind:kind||"廣播",seen:false});log(`〔${kind||"廣播"}〕${t}`,"news")}
+const fill=(t,ctx)=>String(t||"").replace(/\{p\}/g,ctx&&ctx.p?ctx.p:"某人").replace(/\{hero\}/g,(personByRole("hero")||{}).n||"勇者");
+
+/* ───── 開新遊戲 ───── */
+function newGame(seed){
+  S={ver:VER,r:(seed??Math.floor(Math.random()*2**31))|0,day:1,slot:4,phase:"job",at:"camp",
+    hp:25,mp:8,bp:5,luck:2,silver:5,honor:50,law:0,job:null,gift:null,tags:["異界人"],skills:[],items:{},gear:{w:null,a:0},
+    people:{},party:[],clocks:[],pending:[],ev:null,draft:null,firsts:{},visited:{camp:1},news:[],log:[],talked:{},taught:{},owe:{},
+    split:false,faction:null,board:[],jobs:[],offer:[],ended:null,flags:{},cores:{},fight:null,loot:null,stats:{events:0,menu:0,judges:0,ff:0}};
+  genClass();
+  S.offer=offerJobs("基礎");
+  OPENING.forEach(t=>log(t,"story"));
+  log("〔系統〕面板打開了：選你的職業。","sys");
+}
+function offerJobs(pool){const src=pool&&JOBS[pool]?JOBS[pool]:ALL_JOBS;return shuffle(src).slice(0,3).map(j=>j.n)}
+const jobByName=n=>ALL_JOBS.find(j=>j.n===n);
+function mkSkill(n,acts,lv){return{n,acts:acts.slice(),lv:lv||"F",used:0}}
+function chooseJob(name,customTags){
+  let j=jobByName(name);
+  if(!j){const t=customTags&&customTags.length?customTags:guessTags(name);j={n:name,tags:t,sk:[[name,...tagActs(t)]]}}
+  S.job=j.n;S.tags=uniq(S.tags.concat(j.tags));S.skills=j.sk.map(s=>mkSkill(s[0],s.slice(1).length?s.slice(1):["戰鬥"],"F"));
+  S.phase="gift";log(`〔系統〕職業：${j.n}。`,"sys");
+}
+function guessTags(name){const out=[];ALL_JOBS.forEach(j=>{if(name.includes(j.n))out.push(...j.tags)});
+  if(/盜|賊|偷/.test(name))out.push("手腳快");if(/鑑定/.test(name))out.push("鑑定眼");if(/劍|騎士|戰/.test(name))out.push("武器熟練");
+  if(/考古|學者|博/.test(name))out.push("腦子好");if(/背包/.test(name))out.push("無限背包");return uniq(out.length?out:["自創職業"])}
+const uniq=a=>[...new Set(a)];
+const tagActs=t=>{const a=uniq(t.flatMap(x=>(TAG_ACT[x]||"").split(" ").filter(Boolean)).map(k=>ACTS[k]));return a.length?a:["找東西"]};
+function chooseGift(k){
+  const g=GIFTS.find(x=>x.k===k)||GIFTS.find(x=>x.k==="none");S.gift={k:g.k,n:g.n,broken:!!g.broken};
+  if(g.k==="luck")S.luck=3;if(g.k==="beast")S.tags.push("動物溝通");if(g.k==="eye")S.tags.push("鑑定眼");if(g.k==="tongue")S.tags.push("萬用語言");
+  if(g.k==="money")S.silver=999999;
+  log(`〔系統〕金手指：${g.n}。${g.broken?"（遊戲會崩壞。）":""}`,"sys");
+  S.phase="play";startAttack();
+}
+
+/* ───── 35 個同學：開局抽一次就凍結；有互動才展開 ───── */
+const REL=["敵意","警戒","陌生","友好","信賴","夥伴","伴侶"];
+const REL_SEG={2:4,3:6,4:8,5:8};   // 陌生→友好 4、友好→信賴 6、信賴→夥伴 8、夥伴→伴侶 8（要先知道心結）
+function genClass(){
+  const used=new Set();
+  const nm=g=>{for(let i=0;i<50;i++){const n=pick(SURNAMES)+pick(g==="女"?GIVEN_F:GIVEN_M);if(!used.has(n)){used.add(n);return n}}return "某某"};
+  for(let i=0;i<35;i++){
+    const g=rng()<0.5?"女":"男", lean=wpick(LEAN_W), job=pick(ALL_JOBS).n;
+    S.people["p"+i]={id:"p"+i,n:nm(g),g,job,bp:rint(3,8),tag:pick(PERSON_TAGS),lean,at:"camp",rel:2,relFill:0,exp:null,alive:true,role:null};
+  }
+  const ids=Object.keys(S.people);
+  const setRole=(i,role,o)=>Object.assign(S.people[ids[i]],{role},o);
+  setRole(0,"friend",{g:"女",rel:4,tag:"溫柔",lean:"聖母"});           // 青梅竹馬：開場關係就很高
+  setRole(1,"bully",{g:"男",tag:"不良",lean:"盜賊團",bp:7});
+  setRole(2,"hero",{g:"男",job:"勇者",tag:"愛出頭",lean:"勇者",bp:10});
+  setRole(3,"nice",{g:"男",tag:"老好人",lean:"留守"});
+  [0,1,2,3].forEach(i=>{const p=S.people[ids[i]];used.delete(p.n);p.n=nm(p.g)});
+}
+const personByRole=r=>S&&Object.values(S.people).find(p=>p.role===r);
+const pGrade=p=>gradeOfBp(p.bp);
+const here=()=>Object.values(S.people).filter(p=>p.alive&&p.at===S.at&&!S.party.includes(p.id));
+const partyP=()=>S.party.map(id=>S.people[id]).filter(Boolean);
+function expand(p){
+  if(p.exp)return;
+  const j=jobByName(p.job)||{tags:[],sk:[["拳腳","戰鬥"]]};
+  p.exp={want:rng()<0.5?FACTIONS[p.lean].want:pick(WANTS),knot:pick(KNOTS),know:false,tags:uniq([p.tag,...j.tags]),
+    skills:j.sk.map(s=>({n:s[0],acts:s.slice(1),lv:pGrade(p)}))};
+  if(p.role==="bully")addClock("bully_food",{who:p.id});
+  if(p.role==="friend")addClock("childhood",{who:p.id});
+}
+function relStep(p,n){p.rel=Math.max(0,Math.min(6,p.rel+n));p.relFill=0}
+
+/* ───── clock（兩種鐘：危機／進度；走滿＝事件；有互動才推進） ───── */
+function addClock(evId,o){
+  o=o||{};const E=EVENTS[evId];if(!E)return null;
+  const key=evId+(o.who?":"+o.who:"");
+  let c=S.clocks.find(x=>x.key===key);if(c)return c;
+  if(E.need&&!(hasTag(E.need)))return null;
+  const on=E.on==="person"||E.on==="party"?{t:E.on,id:o.who}:E.on.startsWith("place:")?{t:"place",id:E.on.slice(6)}:E.on.startsWith("person:")?{t:"person",id:o.who||(personByRole(E.on.slice(7))||{}).id}:{t:"thing"};
+  c={key,ev:evId,who:o.who||(on.t==="person"?on.id:null),kind:E.kind,seg:o.seg||E.seg,fill:0,rate:E.rate,on,omened:false,done:false,full:false,born:S.day,touch:S.day};
+  S.clocks.push(c);return c;
+}
+const clockByEv=(ev,who)=>S.clocks.find(c=>c.ev===ev&&(!who||c.who===who)&&!c.done);
+function clockActive(c){
+  if(c.done)return false;
+  if(c.on.t==="place")return S.at===c.on.id;
+  if(c.on.t==="person"){const p=S.people[c.on.id];return !!p&&p.alive&&(S.party.includes(p.id)||p.at===S.at)}
+  if(c.on.t==="party")return S.party.includes(c.on.id);
+  const E=EVENTS[c.ev];if(E.where)return PLACES[S.at].kind===E.where;
+  return true;
+}
+function tick(c,n,why){
+  if(!c||c.done||c.full)return;
+  c.fill=Math.min(c.seg,c.fill+n);c.touch=S.day;
+  const E=EVENTS[c.ev],who=c.who&&S.people[c.who];
+  if(!c.omened&&c.fill*2>=c.seg&&c.fill<c.seg&&E.omen){c.omened=true;news(fill(E.omen,{p:who&&who.n}),c.ev==="ransom"?"廣播":"傳聞")}
+  if(c.fill>=c.seg){c.full=true;queueEvent(c)}
+}
+function queueEvent(c){if(!S.pending.includes(c.key)&&S.pending.length<10)S.pending.push(c.key)}   // 等你的事件最多 10 個；滿了先等
+function refillQueue(){S.clocks.filter(c=>c.full&&!c.done&&!S.pending.includes(c.key)).forEach(queueEvent)}
+/* 運氣擲骰：n 顆 d6 取最高；0 顆＝擲 2 顆取最低 */
+function fortune(n){
+  const d=[];const k=n<=0?2:n;for(let i=0;i<k;i++)d.push(rint(1,6));
+  const top=n<=0?Math.min(...d):Math.max(...d), six=n<=0?0:d.filter(x=>x===6).length;
+  return {dice:d,top,res:six>=2?"great":top===6?"good":top>=4?"normal":"bad",ticks:six>=2?5:top===6?3:top>=4?2:1};
+}
+const VER_NAME={great:"大好",good:"好",normal:"普通",bad:"壞"};
+/* 接觸時補完（遠方的 clock 停住，見面時一次補算；走滿的變背景事件、了結） */
+function catchUp(filter){
+  S.clocks.filter(c=>!c.done&&filter(c)).forEach(c=>{
+    const weeks=Math.floor((S.day-c.touch)/7);if(weeks<1||!c.rate){c.touch=S.day;return}
+    let add=0;for(let i=0;i<Math.min(weeks,4);i++)add+=fortune(c.rate).ticks;
+    c.fill=Math.min(c.seg,c.fill+add);c.touch=S.day;
+    if(c.fill>=c.seg){c.done=true;c.full=true;S.pending=S.pending.filter(k=>k!==c.key);
+      const E=EVENTS[c.ev],who=c.who&&S.people[c.who];news(`你不在的時候：${E.n}${who?`（${who.n}）`:""}已經發生了。`,"傳聞")}
+  });
+}
+
+/* ───── 事件：程式照卡記帳，AI 照卡演戲 ───── */
+function eventReady(c){
+  if(c.done||!c.full)return false;
+  if(c.on.t==="place")return S.at===c.on.id;
+  if(c.on.t==="person"){const p=S.people[c.on.id];return !!p&&p.alive&&(p.at===S.at||S.party.includes(p.id))}
+  const E=EVENTS[c.ev];if(E.where)return PLACES[S.at].kind===E.where;
+  return true;
+}
+function maybeFire(){
+  if(S.ev||S.draft||S.ended||S.phase!=="play")return false;
+  const key=S.pending.find(k=>{const c=S.clocks.find(x=>x.key===k);if(!c||!eventReady(c))return false;const E=EVENTS[c.ev];if(E.anyone&&!here().length)return false;return true});
+  if(!key)return false;
+  const c=S.clocks.find(x=>x.key===key);
+  const f=fortune(S.luck);
+  if(EVENTS[c.ev].anyone){const p=pick(here());expand(p);c.who=p.id}
+  S.ev={key,id:c.ev,who:c.who,ver:f.res,dice:f.dice};S.stats.events++;
+  const E=EVENTS[c.ev],who=c.who&&S.people[c.who];
+  log(`【${E.n}】${fill(E.fire,{p:who&&who.n})}${E.ver[f.res]?" "+fill(E.ver[f.res],{p:who&&who.n}):""}（幸運骰 ${f.dice.join("、")}：${VER_NAME[f.res]}）`,"story");
+  return true;
+}
+function evChoices(){
+  if(!S.ev)return[];const E=EVENTS[S.ev.id];
+  return E.ch.map((ch,i)=>{let why="";
+    if(ch.cost&&ch.cost.gold&&S.silver<ch.cost.gold&&!broken("money"))why=`錢不夠（要 ${money(ch.cost.gold)}）`;
+    if(ch.eff&&ch.eff.item_out&&!(S.items[ch.eff.item_out]>0))why=`沒有${ch.eff.item_out}`;
+    return {i,t:ch.t,why,judge:!!(ch.judge||ch.fight)}});
+}
+function chooseEv(i){
+  if(!S.ev)return;const E=EVENTS[S.ev.id],ch=E.ch[i];if(!ch)return;
+  const c=evChoices()[i];if(c.why)return {err:c.why};
+  if(ch.cost&&ch.cost.gold&&!broken("money"))S.silver-=ch.cost.gold;
+  log(`你選了：${ch.t}`,"you");
+  if(ch.fight){startFight(ch.fight==="不良"?{person:S.ev.who||(personByRole("bully")||{}).id}:{mon:ch.fight},{ev:i});return {judge:true}}
+  if(ch.judge){const lv=bumpLv(ch.judge.lv,S.ev.ver);openDraft({act:ch.judge.act,lv,why:ch.t,ev:i});return {judge:true}}
+  finishEv(i,"成功");return {ok:true};
+}
+const bumpLv=(lv,ver)=>ver==="bad"?GRADES[Math.min(6,gi(lv)+1)]:lv;
+function finishEv(i,res){
+  const E=EVENTS[S.ev.id],ch=E.ch[i],eff=ch.eff||{},who=S.ev.who&&S.people[S.ev.who],ctx={p:who&&who.n};
+  const c=S.clocks.find(x=>x.key===S.ev.key);
+  if(res==="失敗"){log("沒做到。事情照它自己的方向走了。","sys");if(c){c.done=true;S.pending=S.pending.filter(k=>k!==c.key)}S.ev=null;afterAct();return}
+  applyEff(eff,{who,ctx,great:res==="大成功"||S.ev.ver==="great"});
+  if(c&&(eff.close||c.kind==="danger"||E.ch.length===1)){c.done=true}
+  if(c&&!c.done){c.fill=0;c.full=false;c.omened=false}      // 沒關掉的：重新累積，之後還能再來
+  if(c)S.pending=S.pending.filter(k=>k!==c.key);
+  const evId=S.ev.id;S.ev=null;
+  if(eff.join===1){S.flags.pickFaction=1}
+  afterAct(evId);
+}
+function applyEff(eff,o){
+  const who=o.who,ctx=o.ctx||{};
+  if(eff.note)log(fill(eff.note,ctx),"story");
+  if(eff.rel&&who)relStep(who,eff.rel);
+  if(eff.relup&&who){relStep(who,1);log(`${who.n}跟你的關係：${REL[who.rel]}。`,"sys")}
+  if(eff.know&&who&&who.exp)who.exp.know=true;
+  if(eff.honor)S.honor=Math.max(0,Math.min(100,S.honor+eff.honor));
+  if(eff.law)S.law+=eff.law;
+  if(eff.gold)S.silver+=eff.gold;
+  if(eff.bp)first(eff.bp[0],eff.bp[1]);
+  if(eff.tag&&!hasTag(eff.tag))S.tags.push(eff.tag);
+  if(eff.item)S.items[eff.item]=(S.items[eff.item]||0)+1;
+  if(eff.item_out&&S.items[eff.item_out]>0){S.items[eff.item_out]--;if(!S.items[eff.item_out])delete S.items[eff.item_out]}
+  if(eff.learn)learn(eff.learn[0],eff.learn.slice(1),o.great?GRADES[Math.min(gi(grade())+1,6)]:grade());
+  if(eff.hp)S.hp=Math.max(1,Math.min(hpMax(),S.hp+eff.hp));
+  if(eff.news)news(fill(eff.news,ctx));
+  if(eff.clock){const c=clockByEv(eff.clock.id,eff.clock.who)||addClock(eff.clock.id,{who:eff.clock.who||(who&&who.id)});if(c)tick(c,eff.clock.add||1)}
+  if(eff.owe&&who)S.owe[who.id]=(S.owe[who.id]||0)-1;
+  if(o.who===undefined&&eff.owe&&S.ev&&S.ev.who)S.owe[S.ev.who]=(S.owe[S.ev.who]||0)-1;           // 負數＝他欠你
+  if(eff.lead){S.flags.lead=1;Object.values(S.people).filter(p=>p.alive&&(p.lean==="留守"||p.lean==="聖母")).forEach(p=>{if(p.rel<3)p.rel=3})}
+  if(eff.split)doSplit(!!eff.lead);
+  if(eff.join&&eff.join!==1)joinFaction(eff.join);
+  if(eff.rescue){const p=Object.values(S.people).find(x=>x.alive&&!x.role&&!x.captive&&x.at!==S.at&&!S.party.includes(x.id));if(p){p.at=S.at;expand(p);p.rel=Math.max(p.rel,4);log(`他是${p.n}。他現在信賴你。`,"sys")}}
+  if(eff.free&&who){who.at=S.at;who.captive=false;news(`${who.n}被贖回來了。`)}
+  if(eff.calm&&who){const c=clockByEv("grudge",who.id);if(c){c.fill=0;c.full=false;c.omened=false}}
+  if(eff.leave&&who){S.party=S.party.filter(id=>id!==who.id);who.at=pick(["village","forest","camp"])}
+  if(o.great&&eff.gold)S.silver+=Math.round(eff.gold/2);
+}
+
+/* ───── BP：只從「第一次」來（五類 × 七級，每格只給一次） ───── */
+function first(kind,lv){
+  const k=kind+lv;if(S.firsts[k])return 0;
+  const before=grade();S.firsts[k]=S.day;const add=BP_GIVE[gi(lv)];S.bp=Math.min(99,S.bp+add);
+  log(`〔系統〕第一次「${kind}」${lv} 級：BP +${add}（${S.bp}）。`,"sys");
+  if(grade()!==before){S.hp=hpMax();S.mp=mpMax();news(`有人升到了 ${grade()} 級。`);log(`〔系統〕你升到 ${grade()} 級。HP、MP 回滿；技能上限變成 ${GRADES[Math.min(6,gi(grade())+1)]}。`,"sys")}
+  const t=titleOf(S.bp);if(t&&t!==S.flags.title){S.flags.title=t;news(`有人得到了「${t}」的稱號。`)}
+  const tr=clockByEv("trial");if(tr)tick(tr,2);      // 女神的試煉：變強就會亮
+  return add;
+}
+
+/* ───── 技能 ───── */
+const skCap=()=>GRADES[Math.min(6,gi(grade())+1)];
+function learn(n,acts,lv){
+  lv=GRADES[Math.min(gi(lv||"F"),gi(skCap()))];
+  const have=S.skills.find(s=>s.n===n);
+  if(have){if(gi(lv)>gi(have.lv)){have.lv=lv;log(`〔系統〕${n} 升到 ${lv}。`,"sys")}else log(`〔系統〕${n}你已經會了。`,"sys");return}
+  S.skills.push(mkSkill(n,acts.length?acts:["戰鬥"],lv));log(`〔系統〕學會了「${n}」（${lv}）。`,"sys");
+}
+const usesLeft=s=>3-(s.used||0);
+function integrate(idx){   // 整合：3 個同階 → 高一階（必成；代價是欄位）
+  const sk=idx.map(i=>S.skills[i]).filter(Boolean);
+  if(sk.length!==3)return {err:"要勾 3 個技能"};
+  if(new Set(sk.map(s=>s.lv)).size!==1)return {err:"要同一個等級"};
+  const lv=GRADES[gi(sk[0].lv)+1];if(!lv||gi(lv)>gi(skCap()))return {err:`超過技能上限（${skCap()}）`};
+  const acts=uniq([].concat(...sk.map(s=>s.acts)));const n=sk[0].n+"・極";
+  S.skills=S.skills.filter((s,i)=>!idx.includes(i));S.skills.push(mkSkill(n,acts,lv));
+  log(`〔系統〕整合：${sk.map(s=>s.n).join("＋")} → ${n}（${lv}）。`,"sys");useSlot(1);return {ok:true};
+}
+
+/* ───── 判定：程式算優勢 → 玩家選付幾項代價 ───── */
+const TAG_ACT={力氣大:"fight",武器熟練:"fight",身手好:"fight sneak",說話好聽:"talk lead",正直:"talk",追蹤:"search",手腳快:"sneak",天生魔力:"magic",
+ 腦子好:"search magic",懂藥草:"heal craft",看得穿謊話:"talk",預感:"search",會詛咒:"magic",勇氣:"fight lead",動物溝通:"animal",會殺價:"talk",
+ 長得好看:"talk",野性:"fight animal",不起眼:"sneak",誰都不防:"talk sneak",神的庇護:"heal",親近自然:"search animal",會騎馬:"fight",
+ 愛出頭:"lead",冷靜:"search",手巧:"craft",運動好:"fight sneak",溫柔:"talk heal",嘴巴壞:"",老好人:"talk",鑑定眼:"search",萬用語言:"talk",狼的朋友:"animal",看過石碑:"magic"};
+const BAD_TAG={疲累:"all",重傷:"all",單手:"fight craft",跛腳:"fight sneak",瞎了一隻眼:"fight search",變醜:"talk"};
+const actOk=(tag,act)=>(TAG_ACT[tag]||"").split(" ").includes(act);
+function plan(q){
+  const lines=[];let net=0;
+  const og=q.lv?gi(q.lv):gi(grade()), mg=gi(grade());
+  if(og>mg){net-=og-mg;lines.push([`對手 ${q.lv} 級，比你高 ${og-mg} 級`,-(og-mg)])}
+  else if(og<mg){net+=1;lines.push([`對手比你低`,1])}
+  const sk=q.sk!=null&&S.skills[q.sk];
+  if(sk&&usesLeft(sk)>0&&(sk.acts.includes(ACTS[q.act])||sk.acts.includes(q.act))){net+=1;lines.push([`用【${sk.n}】（對路）`,1])}
+  if(q.pack){net-=1;lines.push(["對方人多",-1])}
+  const tg=S.tags.find(t=>actOk(t,q.act));if(tg){net+=1;lines.push([`標籤〔${tg}〕`,1])}
+  if(q.act==="fight"&&S.gear.w&&gi(S.gear.w)>=og){net+=1;lines.push(["武器夠力",1])}
+  const mate=partyP().find(p=>p.exp&&p.exp.tags.some(t=>actOk(t,q.act)));if(mate){net+=1;lines.push([`隊友 ${mate.n}`,1])}
+  let bad=0;S.tags.forEach(t=>{const b=BAD_TAG[t];if(b&&(b==="all"||b.split(" ").includes(q.act))&&bad<2){bad++;net-=1;lines.push([`〔${t}〕`,-1])}});
+  if(q.great){net+=1;lines.push(["運氣很好",1])}
+  if(net>2){lines.push([`優勢最多 +2`,2-net]);net=2}
+  const need=Math.max(0,1-net);
+  return {lines,net,need,unit:Math.max(1,Math.ceil((25+8*og)/4*(S.gear.a?0.75:1))),og};
+}
+function openDraft(q){
+  if(q.ev!=null&&S.ev&&S.ev.ver==="great")q.great=true;
+  S.draft={q,sk:pickSkill(q.act),pay:{hp:0,mp:0,slot:0,item:null,owe:null,clock:null,clockN:0}};S.stats.judges++;
+}
+function pickSkill(act){let best=null;S.skills.forEach((s,i)=>{if(usesLeft(s)>0&&(s.acts.includes(ACTS[act])||s.acts.includes(act))&&best==null)best=i});return best}
+function draftPlan(){const d=S.draft;return plan({...d.q,sk:d.sk})}
+function payOptions(){
+  const p=draftPlan(),d=S.draft;
+  const items=Object.keys(S.items).filter(k=>S.items[k]>0);
+  const owe=uniq(partyP().concat(here()).filter(x=>x.exp).map(x=>x.id));
+  const clocks=S.clocks.filter(c=>!c.done&&!c.full&&c.kind==="danger"&&(clockActive(c)||(S.ev&&c.key===S.ev.key)));
+  return {hpMaxN:Math.max(0,Math.floor((S.hp-1)/p.unit)),mpMaxN:Math.floor(S.mp/2),items,owe,clocks,p};
+}
+function paidCount(){const y=S.draft.pay;return y.hp+y.mp+y.slot+(y.item?1:0)+(y.owe?1:0)+(y.clock?y.clockN:0)}
+function resolveDraft(){
+  const d=S.draft,p=draftPlan(),y=d.pay;
+  let paid=paidCount(),res=paid>=p.need+1?"大成功":paid>=p.need?"成功":"失敗";
+  if(broken("stat"))res="大成功";
+  if(d.sk!=null&&S.skills[d.sk])S.skills[d.sk].used=(S.skills[d.sk].used||0)+1;
+  if(y.hp)S.hp-=y.hp*p.unit;if(y.mp)S.mp-=y.mp*2;
+  if(y.item){S.items[y.item]--;if(!S.items[y.item])delete S.items[y.item]}
+  if(y.owe){S.owe[y.owe]=(S.owe[y.owe]||0)+1;if(S.party.includes(y.owe)){const c=clockByEv("grudge",y.owe);if(c)tick(c,1)}}
+  if(y.clock){const c=S.clocks.find(x=>x.key===y.clock);if(c)tick(c,y.clockN)}
+  const costs=[y.hp?`HP −${y.hp*p.unit}`:"",y.mp?`MP −${y.mp*2}`:"",y.slot?`多花 ${y.slot} 個時段`:"",y.item?`用掉${y.item}`:"",y.owe?`欠${S.people[y.owe].n}人情`:"",y.clock?`${EVENTS[(S.clocks.find(x=>x.key===y.clock)||{}).ev]?.n||"危機"}走 ${y.clockN} 格`:""].filter(Boolean);
+  log(`判定：${d.q.why||ACTS[d.q.act]}——要付 ${p.need} 項，付了 ${paid} 項${costs.length?"（"+costs.join("、")+"）":""} → ${res}`,"sys");
+  S.draft=null;
+  if(y.slot)useSlot(y.slot,true);
+  return res;
+}
+
+/* ───── 打架：一場一次結算；頭目三段 ───── */
+function startFight(o,src){
+  let name,lv,boss=false,coin=false,kind="",talk=false;
+  if(o.person){const p=S.people[o.person];name=p.n;lv=pGrade(p);kind="人";talk=true}
+  else{const m=MONS[o.mon];name=o.mon;lv=m.lv;boss=!!m.boss;coin=!!m.coin;kind=m.kind;talk=!!m.talk}
+  if(src&&src.ev!=null&&S.ev)lv=bumpLv(lv,S.ev.ver);
+  S.fight={name,lv,boss,coin,kind,talk,person:o.person||null,mon:o.mon||null,stage:1,of:boss?3:1,src:src||null};
+  log(`${name}（${lv} 級${boss?"，頭目：三段":""}）。${o.mon?MONS[o.mon].d:""}`,"story");
+  openDraft({act:"fight",lv,why:`打${name}${boss?`（第 1／3 段）`:""}`,fight:1,pack:o.mon?!!MONS[o.mon].pack:false,ev:src&&src.ev});
+}
+function afterFightJudge(res){
+  const f=S.fight;
+  if(res==="失敗"){
+    const p=plan({act:"fight",lv:f.lv});const dmg=p.unit;
+    if(S.hp-dmg<=0){knockedOut(f.name);return}
+    S.hp-=dmg;log(`你沒打贏，挨了一下（HP −${dmg}），退了回來。`,"story");
+    const src=f.src;S.fight=null;if(src&&src.ev!=null&&S.ev)finishEv(src.ev,"失敗");else if(src&&src.opening)afterAct();else useSlot(1);return;
+  }
+  if(f.stage<f.of){f.stage++;log(`第 ${f.stage-1} 段過了。`,"story");openDraft({act:"fight",lv:f.lv,why:`打${f.name}（第 ${f.stage}／3 段）`,fight:1,ev:f.src&&f.src.ev});return}
+  log(`你打倒了${f.name}。`,"story");
+  first("戰鬥",f.lv);
+  if(f.mon){const drop=COIN_DROP[gi(f.lv)]*(MONS[f.mon].pack?2:1);S.silver+=drop;log(`撿到 ${money(drop)}。`,"sys");
+    S.loot={mon:f.mon,lv:f.lv,n:res==="大成功"?2:1,opts:lootOpts(f.mon,f.lv)};
+    boardProgress("kill",f.mon);}
+  const src=f.src;S.fight=null;
+  if(src&&src.ev!=null&&S.ev)finishEv(src.ev,res);else if(src&&src.opening)afterAct();else useSlot(1);
+}
+function lootOpts(mon,lv){const m=MONS[mon];
+  return [{k:"mat",n:`${mon.replace("群","")}的素材`,d:`可以賣 ${money(COIN_DROP[gi(lv)])}`},
+          {k:"core",n:`${mon.replace("群","")}的魔核`,d:`吸收一次學會【${m.core[0]}】（${lv}）`},
+          {k:"meat",n:"肉",d:"可以交換、送人"}];}
+function takeLoot(i){
+  const L=S.loot;if(!L)return;const o=L.opts[i];if(!o)return;
+  S.items[o.n]=(S.items[o.n]||0)+1;if(o.k==="core")S.cores=Object.assign(S.cores||{},{[o.n]:{sk:MONS[L.mon].core,lv:L.lv}});
+  log(`拿了：${o.n}。`,"sys");L.opts.splice(i,1);L.n--;if(L.n<=0||!L.opts.length)S.loot=null;
+}
+function absorb(item){const c=(S.cores||{})[item];if(!c||!(S.items[item]>0))return {err:"沒有這個魔核"};
+  S.items[item]--;if(!S.items[item])delete S.items[item];learn(c.sk[0],c.sk.slice(1),c.lv);useSlot(1);return {ok:true}}
+function knockedOut(by){   // Claude 定（v0.1）：HP 歸零＝倒下，不是死；醒來在營地或村子，多一條「重傷」
+  S.fight=null;S.draft=null;S.hp=1;if(!hasTag("重傷"))S.tags.push("重傷");
+  const to=S.visited.village?"village":"camp";S.at=to;S.party.forEach(id=>S.people[id].at=to);
+  log(`你被${by}打倒了。醒來的時候，人在${PLACES[to].n}。身上多了〔重傷〕（要神殿或治療職業才能治）。`,"story");
+  if(S.ev){const c=S.clocks.find(x=>x.key===S.ev.key);if(c)c.done=true;S.pending=S.pending.filter(k=>k!==S.ev.key);S.ev=null}
+  nextDay(true);afterAct();
+}
+
+/* ───── 時間：8 個時段，不分類；有互動的 clock 才隨時間走 ───── */
+function useSlot(n,quiet){
+  for(let i=0;i<n;i++){S.slot++;if(S.slot>=8){nextDay(false);if(S.ended)return}}
+  if(!quiet)afterAct();
+}
+function sleepNow(){
+  const pl=PLACES[S.at];let good=true,txt="";
+  if(pl.sleep==="bus")txt="你在大巴的座位上睡了一晚。";
+  else if(pl.inn){if(S.silver>=PRICES.inn||broken("money")){if(!broken("money"))S.silver-=PRICES.inn;txt=`你在旅館的通鋪睡了一晚（${PRICES.inn} 銀）。`}else{good=false;txt="沒錢住旅館，你縮在屋簷下睡。"}}
+  else if(S.items["露宿裝備"]>0)txt="你搭起露宿裝備，睡得還可以。";
+  else{good=false;txt="你在野地裡睡，石頭頂著背，一直醒來。"}
+  log(txt,"story");nextDay(true,good);
+}
+function nextDay(slept,good){
+  // 一天結束：有互動的 clock 擲運氣骰往前走
+  S.clocks.filter(c=>!c.done&&!c.full&&c.rate>0&&clockActive(c)).forEach(c=>tick(c,fortune(c.rate).ticks));
+  S.day++;S.slot=0;S.talked={};S.skills.forEach(s=>s.used=0);
+  S.tags=S.tags.filter(t=>t!=="疲累");
+  if(slept){S.hp=hpMax()-(hasTag("重傷")?Math.floor(hpMax()/2):0);S.mp=mpMax();if(good===false)S.tags.push("疲累")}
+  else{S.tags.push("疲累");log("你一整夜沒睡。","sys")}
+  S.board=[];
+  // 全班分裂是必須的（Claude 定：第 3 天結束還沒分，就在背景分）
+  if(!S.split&&S.day>=4)doSplit(false,true);
+  if(S.day>=4&&!clockByEv("trial")&&!S.firsts.試煉E)addClock("trial");
+  if(S.day>DAYS_TO_DEMON&&!S.ended){S.flags.demon=1}
+  refillQueue();
+}
+
+/* ───── 全班分裂（各派照自己的欲求散開） ───── */
+function doSplit(led,bg){
+  if(S.split)return;S.split=true;
+  Object.values(S.people).forEach(p=>{if(!p.alive||S.party.includes(p.id))return;
+    if(led&&(p.lean==="留守"||p.lean==="聖母"))return;
+    const to=FACTIONS[p.lean].to;p.at=to||pick(["village","river","forest","ruin"]);});
+  const n=k=>Object.values(S.people).filter(p=>p.lean===k).length;
+  news(`全班分裂了：${Object.keys(FACTIONS).filter(k=>n(k)).map(k=>`${FACTIONS[k].n} ${n(k)} 人`).join("、")}。`);
+  if(bg)log("〔廣播〕你不在的時候，營地分成好幾派散開了。","news");
+  const c=clockByEv("camp_chaos");if(c){c.done=true;S.pending=S.pending.filter(k=>k!==c.key)}
+  // 分裂之後：盜賊團抓了一個同學去換錢（贖金事件掛在山寨）
+  const vic=Object.values(S.people).find(p=>p.alive&&!p.role&&!S.party.includes(p.id)&&p.lean==="留守");
+  if(vic){vic.at="bandit";vic.captive=true;const r=addClock("ransom",{who:vic.id});if(r){r.on={t:"place",id:"bandit"};tick(r,2);tick(r,2)}}
+  addClock("hero_recruit");
+}
+function joinFaction(k){S.faction=k;log(`你加入了${FACTIONS[k].n}。`,"sys");const to=FACTIONS[k].to;if(to&&to!==S.at)log(`他們要去${PLACES[to].n}。`,"sys")}
+
+/* ───── 開場：哥布林／野獸襲擊（第一個事件，也是教學） ───── */
+function startAttack(){
+  const mon=rng()<0.5?"哥布林群":"野狼群";S.flags.attack=mon;
+  log(`草叢裡衝出一群${mon.replace("群","")}，直撲大巴。有人尖叫，有人往車裡躲。`,"story");
+  const ids=["friend","bully","hero"].map(r=>personByRole(r));
+  ids.forEach(p=>expand(p));
+  log(`${ids[2].n}（勇者）拔出劍衝了出去；${ids[1].n}把擋路的人推開，自己先躲；${ids[0].n}拉住你的袖子——她是你的青梅竹馬。`,"story");
+  S.flags.opening=1;
+  startFight({mon},{opening:1});
+}
+function afterOpening(){
+  S.flags.opening=0;
+  addClock("camp_chaos");addClock("camp_wild");addClock("camp_daily");addClock("road_meet");
+  if(canBeast())addClock("beast_talk");
+  log("〔系統〕從現在開始，想做什麼都可以。打怪、救同學、逃跑，都是你自己的事。","sys");
+}
+
+/* ───── 行動（每個時段什麼都能做） ───── */
+const roads=a=>ROADS.filter(r=>r[0]===a||r[1]===a).map(r=>({to:r[0]===a?r[1]:r[0],n:r[2]}));
+function move(to){
+  const r=roads(S.at).find(x=>x.to===to);if(!r)return {err:"從這裡過不去"};
+  S.stats.menu++;
+  if(r.n>=8){for(let i=0;i<Math.floor(r.n/8);i++){nextDay(true,S.items["露宿裝備"]>0);if(S.ended)return {ok:true}}log(`你走了 ${Math.floor(r.n/8)} 天的路。`,"story")}
+  S.at=to;S.party.forEach(id=>S.people[id].at=to);
+  log(`你走到了${PLACES[to].n}${r.n>1&&r.n<8?`（花了 ${r.n} 個時段）`:""}。${PLACES[to].d}`,"story");
+  if(!S.visited[to]){S.visited[to]=1;first("探索",PLACES[to].lv)}
+  catchUp(c=>(c.on.t==="place"&&c.on.id===to)||(c.on.t==="person"&&S.people[c.on.id]&&S.people[c.on.id].at===to));
+  arrive(to);if(r.n>=8)afterAct();else useSlot(r.n);return {ok:true};
+}
+function arrive(to){
+  if(to==="river")addClock("old_sword");
+  if(to==="ruin")addClock("stone");
+  if(to==="village"){addClock("board_help");addClock("caravan")}
+  if(to==="forest")addClock("hurt_mate");
+  if(to==="forest"&&canBeast())addClock("beast_talk");
+}
+function explore(){
+  S.stats.menu++;const pl=PLACES[S.at];
+  const ptc=S.clocks.find(c=>!c.done&&!c.full&&c.kind==="prog"&&c.on.t==="place"&&c.on.id===S.at);
+  if(ptc){log(`你在${pl.n}四處看看，好像有什麼事。`,"story");tick(ptc,2);useSlot(1);return {ok:true}}
+  if(pl.mons&&rng()<0.5){const m=pick(pl.mons);startFight({mon:m});return {fight:true}}
+  const finds=S.at==="river"?"藥草":S.at==="forest"||S.at==="deep"?"木材":"石頭";
+  S.items[finds]=(S.items[finds]||0)+1;log(`你在${pl.n}四處看看，撿到一份${finds}。`,"story");boardProgress("gather",finds);useSlot(1);return {ok:true};
+}
+function hunt(){
+  const pl=PLACES[S.at];if(!pl.mons)return {err:"這裡沒有可以打的東西"};
+  S.stats.menu++;startFight({mon:pick(pl.mons)});return {fight:true};
+}
+function talkTo(id){
+  const p=S.people[id];if(!p||!p.alive)return {err:"人不在"};
+  if(p.at!==S.at&&!S.party.includes(id))return {err:`${p.n}不在這裡`};
+  if(p.captive)return {err:`${p.n}被關著`};
+  S.stats.menu++;
+  const firstTime=!p.exp;expand(p);
+  let t=firstTime?`你第一次好好跟${p.n}說話。${p.n}是${p.job}，${p.tag}。`:`你跟${p.n}聊了一陣。`;
+  if(firstTime&&(hasTag("鑑定眼")))t+=`（鑑定眼：他想要「${p.exp.want}」。）`;
+  log(t,"story");
+  if(!S.talked[id]&&p.rel>=2&&(p.rel<5||(p.rel===5&&p.exp.know))){S.talked[id]=1;p.relFill++;
+    const need=REL_SEG[p.rel]||8;if(p.relFill>=need){const c=addClock("rel_up",{who:id});if(c){c.seg=need;c.fill=need;c.full=true;queueEvent(c)}}}
+  if(p.role==="friend"){const c=clockByEv("childhood",id);if(c)tick(c,1)}
+  useSlot(1);return {ok:true};
+}
+function eatWith(id){if(!["早飯","晚飯"].includes(SLOTS[S.slot]))return {err:"現在不是吃飯時間"};log("吃飽了。","sys");if(id)return talkTo(id);useSlot(1);return {ok:true}}
+function invite(id){
+  const p=S.people[id];if(!p||p.at!==S.at)return {err:"人不在"};
+  if(S.party.length>=3)return {err:"隊伍最多 3 個人"};
+  if(p.rel<4)return {err:`${p.n}對你還只是「${REL[p.rel]}」，要到「信賴」才會答應`};
+  S.party.push(id);expand(p);addClock("grudge",{who:id});log(`${p.n}加入了你的隊伍。`,"sys");useSlot(1);return {ok:true};
+}
+function dismiss(id){S.party=S.party.filter(x=>x!==id);const p=S.people[id];if(p)log(`${p.n}離開了隊伍，留在${PLACES[S.at].n}。`,"sys");return {ok:true}}
+function teachList(){
+  return here().concat(partyP()).filter(p=>p.exp&&p.rel>=3).flatMap(p=>p.exp.skills.filter(s=>!S.taught[p.id+s.n]&&!S.skills.find(x=>x.n===s.n)).map(s=>({p,s})));
+}
+function teach(pid,skn,how){   // 去學：付學費一定學到（學費＝老師的欲求）
+  const p=S.people[pid],s=p&&p.exp&&p.exp.skills.find(x=>x.n===skn);if(!s)return {err:"他不會這個"};
+  if(how==="gold"){if(S.silver<PRICES.teach&&!broken("money"))return {err:`錢不夠（拜師 ${money(PRICES.teach)}）`};if(!broken("money"))S.silver-=PRICES.teach}
+  else S.owe[pid]=(S.owe[pid]||0)+1;
+  S.taught[pid+skn]=1;learn(s.n,s.acts,s.lv);first("人",pGrade(p));
+  log(`${p.n}教你【${s.n}】。學費：${how==="gold"?money(PRICES.teach):"欠他一個人情"}。`,"story");useSlot(1);return {ok:true};
+}
+function rest(){S.stats.menu++;const h=Math.ceil(hpMax()/4);S.hp=Math.min(hpMax(),S.hp+h);log(`你休息了一會兒（HP +${h}）。`,"sys");useSlot(1);return {ok:true}}
+
+/* 村子：旅館、店、神殿、委託板 */
+function buy(k){const it=SHOP.find(x=>x.k===k);const pl=PLACES[S.at];if(!it||!pl.shop)return {err:"這裡沒有店"};
+  if(S.silver<it.p&&!broken("money"))return {err:"錢不夠"};if(!broken("money"))S.silver-=it.p;
+  if(it.gear)S.gear.w=it.gear;else if(it.armor)S.gear.a=1;else S.items[it.n]=(S.items[it.n]||0)+1;
+  log(`買了${it.n}（${money(it.p)}）。`,"sys");return {ok:true}}
+function drink(){if(!(S.items["治療藥水"]>0))return {err:"沒有藥水"};S.items["治療藥水"]--;if(!S.items["治療藥水"])delete S.items["治療藥水"];S.hp=Math.min(hpMax(),S.hp+Math.ceil(hpMax()/2));log("喝了治療藥水。","sys");return {ok:true}}
+function sell(item){const m=/(.+)的素材$/.exec(item);if(!m||!(S.items[item]>0))return {err:"這個賣不掉"};
+  const mon=Object.keys(MONS).find(k=>k.replace("群","")===m[1]);const p=COIN_DROP[gi(mon?MONS[mon].lv:"F")];
+  S.items[item]--;if(!S.items[item])delete S.items[item];S.silver+=p;log(`賣了${item}（${money(p)}）。`,"sys");return {ok:true}}
+function heal(tag,how){const pl=PLACES[S.at];if(!pl.temple)return {err:"這裡沒有神殿"};if(!hasTag(tag))return {err:"你沒有這個傷"};
+  if(how==="gold"){if(S.silver<PRICES.heal_tag&&!broken("money"))return {err:`錢不夠（${money(PRICES.heal_tag)}）`};if(!broken("money"))S.silver-=PRICES.heal_tag}
+  else{S.owe.temple=(S.owe.temple||0)+1}
+  S.tags=S.tags.filter(t=>t!==tag);log(`神殿的祭司治好了〔${tag}〕。${how==="gold"?"":"你欠神殿一個人情。"}`,"story");useSlot(1);return {ok:true}}
+function genBoard(){
+  if(S.board.length)return S.board;const lv="F";
+  S.board=[{id:"b1",t:"討伐：森林裡的野狼",kind:"kill",what:"野狼群",n:1,lv,pay:BOARD_PAY[0]},
+           {id:"b2",t:"採集：河邊的藥草 2 份",kind:"gather",what:"藥草",n:2,lv,pay:BOARD_PAY[0]},
+           {id:"b3",t:"討伐：遺跡附近的狗頭人",kind:"kill",what:"狗頭人",n:1,lv:"E",pay:BOARD_PAY[1]}].filter(b=>!S.jobs.find(j=>j.id===b.id+S.day));
+  return S.board;
+}
+function takeJob(id){const b=S.board.find(x=>x.id===id);if(!b)return {err:"沒有這件"};if(S.jobs.filter(j=>!j.done).length>=2)return {err:"同時最多接 2 件"};
+  S.jobs.push({...b,id:b.id+S.day,got:b.kind==="gather"?(S.items[b.what]||0):0,done:false});S.board=S.board.filter(x=>x.id!==id);log(`接了委託：${b.t}。`,"sys");return {ok:true}}
+function boardProgress(kind,what){S.jobs.filter(j=>!j.done&&j.kind===kind&&(j.what===what)).forEach(j=>{j.got=kind==="gather"?(S.items[what]||0):j.got+1})}
+function turnIn(){const pl=PLACES[S.at];if(!pl.board)return {err:"這裡沒有委託板"};let n=0;
+  S.jobs.filter(j=>!j.done).forEach(j=>{const ok=j.kind==="gather"?(S.items[j.what]||0)>=j.n:j.got>=j.n;if(!ok)return;
+    if(j.kind==="gather"){S.items[j.what]-=j.n;if(!S.items[j.what])delete S.items[j.what]}
+    j.done=true;S.silver+=j.pay;S.honor=Math.min(100,S.honor+2);first("委託",j.lv);log(`交了委託：${j.t}（${money(j.pay)}）。`,"sys");n++});
+  return n?{ok:true}:{err:"還沒有做完的委託"}}
+
+/* ───── 快進：說一句話就結算，不給週曆 ───── */
+function fastForward(kind){
+  S.stats.ff++;const start=S.day;let guard=0;
+  if(kind==="work"){if(!PLACES[S.at].inn)return {err:"要在有旅館的地方才能打工"};
+    for(let i=0;i<7;i++){S.silver+=3;sleepNow();if(S.ended||S.pending.some(k=>{const c=S.clocks.find(x=>x.key===k);return c&&eventReady(c)}))break}
+    log(`你打了 ${S.day-start} 天工（每天 3 銀，住旅館 1 銀）。`,"sys");afterAct();return {ok:true}}
+  // 過到有事：一直過日子，直到有事件、有新的傳聞，或 30 天
+  const seen=S.news.length;
+  while(guard++<30&&!S.ended){sleepNow();
+    if(S.pending.some(k=>{const c=S.clocks.find(x=>x.key===k);return c&&eventReady(c)})||S.news.length>seen||S.flags.demon)break}
+  log(`過了 ${S.day-start} 天。`,"sys");afterAct();return {ok:true};
+}
+
+/* ───── 結局 ───── */
+function retire(){const k=S.silver>=RETIRE_GOLD?"plain":"wander";endGame(k);return {ok:true}}
+function endGame(k){S.ended={k,day:S.day};S.phase="end";const e=ENDINGS.find(x=>x.k===k);log(`${END_TXT[k]||""}\n〔結局〕${e.n}。`,"story");
+  try{const m=JSON.parse(localStorage.getItem("isekai1_ends")||"{}");if(!m[k])m[k]=S.day;localStorage.setItem("isekai1_ends",JSON.stringify(m))}catch(e){}}
+
+/* ───── 每個行動之後：看有沒有事件要發生 ───── */
+function afterAct(){
+  if(S.ended)return;
+  refillQueue();
+  if(S.flags.opening&&!S.fight&&!S.draft){afterOpening()}
+  if(S.flags.demon&&!S.ended){S.phase="demon";return}
+  maybeFire();
+}
+
+/* ───── 陣營標籤（從帳本算：善惡看榮譽－惡名，守序混亂看守約守法） ───── */
+function alignTag(){const ge=S.honor>=65?"善良":S.honor<=35?"邪惡":"中立",lc=S.law>=2?"守序":S.law<=-2?"混亂":"中立";return ge===lc?"絕對中立":lc+ge}
+
+/* ───── 打字：程式先認，認不出來才給 AI ───── */
+const PLACE_ALIAS={deep:["深林"],camp:["營地","大巴"],forest:["黑松","森林"],river:["銀溪","河"],village:["邊境村","村"],ruin:["遺跡","石碑"],bandit:["山寨"],capital:["王都"]};
+const S2T={吗:"嗎",说:"說",话:"話",聊:"聊",学:"學",战:"戰",斗:"鬥",猎:"獵",觉:"覺",睡:"睡",饭:"飯",饱:"飽",队:"隊",请:"請",邀:"邀",门:"門",开:"開",遗迹:"遺跡",遗:"遺",迹:"跡",边:"邊",村:"村",营:"營",地:"地",森:"森",林:"林",河:"河",们:"們",这:"這",里:"裡",过:"過",天:"天",钱:"錢",卖:"賣",买:"買",药:"藥",治:"治",疗:"療",退:"退",休:"休",寻:"尋",找:"找",东:"東",西:"西",探:"探",索:"索",采:"採",集:"集",打:"打",怪:"怪",跟:"跟",去:"去",到:"到",吃:"吃",点:"點",时:"時",间:"間",快:"快",进:"進",王:"王",都:"都",寨:"寨",深:"深"};
+const toTrad=t=>[...String(t||"")].map(c=>S2T[c]||c).join("");
+function localParse(text){
+  const t=toTrad(text).trim();if(!t)return null;
+  const placeHit=Object.keys(PLACE_ALIAS).find(k=>PLACE_ALIAS[k].some(a=>t.includes(a)));
+  if(/^(去|到|走去|前往|回)/.test(t)&&placeHit)return {act:"move",to:placeHit};
+  if(/睡/.test(t))return {act:"sleep"};
+  if(/吃/.test(t))return {act:"eat"};
+  if(/退休/.test(t))return {act:"retire"};
+  if(/過到有事|快進|跳過/.test(t))return {act:"ff"};
+  if(/打工/.test(t))return {act:"work"};
+  if(/休息/.test(t))return {act:"rest"};
+  const p=Object.values(S.people).find(x=>x.alive&&t.includes(x.n));
+  if(p&&/學/.test(t))return {act:"teach",who:p.id};
+  if(p&&/隊|一起|跟我走/.test(t))return {act:"invite",who:p.id};
+  if(p)return {act:"talk",who:p.id};
+  if(/打|狩獵|打獵|戰鬥|殺/.test(t))return {act:"hunt"};
+  if(/採|撿|找東西/.test(t))return {act:"explore"};
+  if(/探索|看看|逛|調查/.test(t))return {act:"explore"};
+  return null;
+}
+function doAct(a){
+  if(!a)return {err:"聽不懂"};
+  switch(a.act){
+    case"move":return move(a.to);case"sleep":sleepNow();afterAct();return {ok:true};case"eat":return eatWith(a.who);
+    case"retire":return retire();case"ff":return fastForward("ff");case"work":return fastForward("work");case"rest":return rest();
+    case"talk":return talkTo(a.who);case"invite":return invite(a.who);case"hunt":return hunt();case"explore":return explore();
+    case"teach":{const l=teachList().find(x=>x.p.id===a.who);return l?teach(a.who,l.s.n,"owe"):{err:"他現在還不肯教你（要「友好」以上，而且他會你不會的）"}}
+  }
+  return {err:"聽不懂"};
+}
+if(typeof module!=="undefined")module.exports={};
+
+/* ───── 判定卡的出口（畫面和機器人共用） ───── */
+function commitDraft(){
+  if(!S.draft)return null;const q=S.draft.q;const res=resolveDraft();
+  if(S.fight)afterFightJudge(res);else if(q.ev!=null&&S.ev)finishEv(q.ev,res);
+  else if(q.free){log(res==="失敗"?`沒做成：${q.why}。`:`${res==='大成功'?'做得很漂亮':'做到了'}：${q.why}。`,"story");useSlot(1)}
+  else afterAct();
+  return res;
+}
+/* 自由行動：玩家打的話，程式只認「用什麼做法、對手多強」，照樣付代價判定（v0.1：成功只記一句，不給東西） */
+function freeAct(act,why,lv){if(!ACTS[act])act="search";S.stats.menu++;openDraft({act,lv:GRADES.includes(lv)?lv:grade(),why:String(why||ACTS[act]).slice(0,40),free:1});return {judge:true}}
+function cancelDraft(){   // 返回：換別的做法（不扣東西）
+  if(!S.draft)return;S.draft=null;
+  if(S.fight){if(S.fight.stage>1){log("你退開了，這一場沒打完。","sys")}S.fight=null}
+  afterAct();
+}
+function pickFaction(k){if(!FACTIONS[k])return;joinFaction(k);S.flags.pickFaction=0;afterAct()}
+function breakWorld(){if(!S.gift||!S.gift.broken)return {err:"你沒有破壞型的金手指"};endGame("broken");return {ok:true}}
+function demonChoice(face){endGame(face?"demon1":"demon2")}

@@ -1,0 +1,351 @@
+/* isekai-playbook1｜ui.js：畫面。只管顯示和按鈕；數字、判定、事件都在 engine.js。
+   設定頁、彈出頁、存檔匯出匯入照搬劇本 2（isekai-playbook7）。 */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
+const SAVE_KEY="isekai1_save";
+let toast="",busy=false,giftArm=null,retireArm=false,breakArm=false;
+const narrOn=()=>ls.g("isekai1_narr")!=="0";
+
+function save(){ls.s(SAVE_KEY,JSON.stringify(S))}
+function load(){try{const t=ls.g(SAVE_KEY);if(t){const o=JSON.parse(t);if(o&&o.ver===VER){S=o;return true}}}catch(e){}return false}
+
+/* ───── 狀態 ───── */
+const BAD_SHOW=["疲累","重傷","單手","跛腳","瞎了一隻眼","變醜"];
+function renderStatus(){
+  if(!S.job){$("status").innerHTML=`<div class="row"><span>第 <b>${S.day}</b> 天 ${SLOTS[S.slot]}</span><span>${esc(PLACES[S.at].n)}</span></div>`;return}
+  const t=titleOf(S.bp),bad=S.tags.filter(x=>BAD_SHOW.includes(x));
+  const left=Math.max(0,DAYS_TO_DEMON-S.day+1);
+  $("status").innerHTML=`<div class="row"><span>第 <b>${S.day}</b> 天・${SLOTS[S.slot]}</span><span>${esc(PLACES[S.at].n)}</span><span class="note">魔王復活倒數 ${left} 天</span></div>
+  <div class="row"><span><b>${grade()}</b> 級 BP <b>${S.bp}</b>${t?`（${t}）`:""}</span><span>HP <b>${S.hp}</b>/${hpMax()}</span><span>MP <b>${S.mp}</b>/${mpMax()}</span><span>${broken("money")?"錢 ∞":money(S.silver)}</span><span>幸運 ${S.luck} 顆骰</span></div>
+  <div class="note">${esc(S.job)}・${esc(S.gift?S.gift.n:"")}・${alignTag()}・榮譽 ${S.honor}${S.faction?`・${FACTIONS[S.faction].n}`:""}・隊伍 ${S.party.length?partyP().map(p=>esc(p.n)).join("、"):"一個人"}</div>
+  ${bad.length?`<div class="note bad-t">${bad.map(x=>`〔${x}〕`).join("")}</div>`:""}`;
+}
+const LOG_CLS={story:"story",sys:"act",news:"letter",you:"act",narr:"narr"};
+function renderLog(){
+  $("logbox").innerHTML=S.log.slice(-160).reverse().map(e=>`<div class="l ${LOG_CLS[e.who]||"act"}"><small>第${e.d}天 ${SLOTS[e.s]||""}</small>${esc(e.t)}</div>`).join("");
+}
+
+/* ───── 中間的面板：現在要你決定的事 ───── */
+function busyNow(){return !!(S.draft||S.ev||S.loot||S.flags.pickFaction||S.phase!=="play"||busy)}
+function renderPanel(){
+  const P=$("panel");let h="";
+  if(S.phase==="job"){
+    h=`<div class="box"><b>〔系統〕選你的職業</b><div class="note">面板上浮出三個職業。也可以自己寫一個（程式照名字猜標籤）。</div>
+      <div class="chips" style="margin:8px 0">${S.offer.map(n=>{const j=jobByName(n);return `<button data-job="${esc(n)}">${esc(n)}<br><small>${esc(j.tags.join("、"))}</small></button>`}).join("")}</div>
+      ${S.flags.reroll?"":`<button id="reroll">換一批（所有職業裡抽，只能換一次）</button>`}
+      <div class="lbl">自創職業</div><input id="cjob" maxlength="10" placeholder="例如：幸運盜賊、鑑定師"><button id="cjobok" style="margin-top:4px">用這個</button></div>`;
+  }else if(S.phase==="gift"){
+    h=`<div class="box"><b>〔系統〕選一個金手指</b><div class="note">最後三個是「破壞型」：${esc(BROKEN_WARN)}</div>
+      ${GIFTS.map(g=>`<div class="rr"><span><b>${esc(g.n)}</b>${g.broken?" ⚠":""}<br><small class="note">${esc(g.d)}</small></span><button data-gift="${g.k}" class="${g.broken?"bad":""}">${giftArm===g.k?"確定拿":"選"}</button></div>`).join("")}</div>`;
+  }else if(S.phase==="demon"){
+    h=`<div class="box enc"><b>魔王復活了。</b><div class="note">第 ${DAYS_TO_DEMON} 天到了。天空裂開，九翼女神的光開始搖晃。</div>
+      <div class="btnrow"><button id="dm1">面對魔王</button><button id="dm2">逃，躲起來</button></div></div>`;
+  }else if(S.phase==="end"){
+    const e=ENDINGS.find(x=>x.k===S.ended.k);
+    h=`<div class="box enc"><b>結局：${esc(e.n)}</b>（${esc(e.line)}線，第 ${S.ended.day} 天）<div style="margin:6px 0;white-space:pre-wrap">${esc(END_TXT[S.ended.k]||"")}</div>
+      <div class="btnrow"><button id="endbook">結局簿</button><button id="again">再玩一次</button></div></div>`;
+  }else if(S.draft)h=draftHtml();
+  else if(S.loot){const L=S.loot;
+    h=`<div class="box"><b>戰利品：選 ${L.n} 樣</b>${L.opts.map((o,i)=>`<div class="rr"><span>${esc(o.n)}<br><small class="note">${esc(o.d)}</small></span><button data-loot="${i}">拿</button></div>`).join("")}</div>`;
+  }else if(S.flags.pickFaction){
+    h=`<div class="box"><b>你要跟哪一派？</b>${Object.keys(FACTIONS).map(k=>`<div class="rr"><span>${esc(FACTIONS[k].n)}<br><small class="note">${esc(FACTIONS[k].want)}</small></span><button data-fac="${k}">跟</button></div>`).join("")}</div>`;
+  }else if(S.ev){
+    const E=EVENTS[S.ev.id];
+    h=`<div class="box enc"><b>【${esc(E.n)}】</b><div class="note">幸運骰 ${S.ev.dice.join("、")}：${VER_NAME[S.ev.ver]}</div>
+      ${evChoices().map(c=>`<button class="evb" data-ev="${c.i}" ${c.why?"disabled":""}>${esc(c.t)}${c.judge?"（要判定）":""}${c.why?`<br><small>${esc(c.why)}</small>`:""}</button>`).join("")}</div>`;
+  }
+  if(toast)h+=`<div class="toast">${esc(toast)}</div>`;
+  P.innerHTML=h;bindPanel();
+}
+function draftHtml(){
+  const d=S.draft,o=payOptions(),p=o.p,y=d.pay,paid=paidCount();
+  const res=paid>=p.need+1?"大成功":paid>=p.need?"成功":"失敗";
+  const sks=S.skills.map((s,i)=>({s,i})).filter(x=>usesLeft(x.s)>0);
+  const step=(k,label,max)=>`<div class="step"><span>${label}</span><button data-dec="${k}">−</button><span>${y[k]}</span><button data-inc="${k}" ${y[k]>=max?"disabled":""}>＋</button></div>`;
+  return `<div class="box${d.q.fight?" enc":""}"><b>${esc(d.q.why||ACTS[d.q.act])}</b>　<span class="note">做法：${ACTS[d.q.act]}・對手 ${d.q.lv} 級</span>
+    <div class="arts">${p.lines.map(([t,n])=>`<div>${esc(t)}　${n>0?"+"+n:n}</div>`).join("")||"<div>沒有優勢也沒有劣勢</div>"}</div>
+    <label class="ck">用技能 <select id="dsk"><option value="">不用</option>${sks.map(x=>`<option value="${x.i}" ${d.sk===x.i?"selected":""}>${esc(x.s.n)}（${x.s.lv}，${x.s.acts.join("、")}，今天還能用 ${usesLeft(x.s)} 次）</option>`).join("")}</select></label>
+    <div class="lbl">要付 <b>${p.need}</b> 項代價${p.need===0?"（不付也成功；多付 1 項＝大成功）":"（多付 1 項＝大成功）"}</div>
+    ${step("mp",`MP（一項 2 點，剩 ${S.mp}）`,o.mpMaxN)}
+    ${step("hp",`HP（一項 ${p.unit} 點，剩 ${S.hp}）`,o.hpMaxN)}
+    ${step("slot","多花時段",3)}
+    ${o.items.length?`<label class="ck">用掉 <select id="ditem"><option value="">不用</option>${o.items.map(k=>`<option ${y.item===k?"selected":""}>${esc(k)}</option>`).join("")}</select></label>`:""}
+    ${o.owe.length?`<label class="ck">欠人情 <select id="dowe"><option value="">不欠</option>${o.owe.map(id=>`<option value="${id}" ${y.owe===id?"selected":""}>${esc(S.people[id].n)}</option>`).join("")}</select></label>`:""}
+    ${o.clocks.length?`<label class="ck">讓危機走 <select id="dclk"><option value="">不要</option>${o.clocks.map(c=>`<option value="${c.key}" ${y.clock===c.key?"selected":""}>${esc(EVENTS[c.ev].n)}（${c.fill}/${c.seg}）</option>`).join("")}</select></label>${y.clock?step("clockN","走幾格",3):""}`:""}
+    <div class="lbl">付了 ${paid} 項 → <b class="${res==="失敗"?"bad-t":""}">${res}</b>${p.need>=1?`<br>失敗：${d.q.fight?`挨一下（HP −${p.unit}），HP 不夠就倒下`:"事情照它自己的方向走"}`:""}</div>
+    <div class="btnrow"><button class="pri" id="dok">確定</button><button id="dno">${d.q.fight&&S.fight&&S.fight.src&&S.fight.src.opening?"不打了":"返回"}</button></div></div>`;
+}
+function bindPanel(){
+  const P=$("panel");
+  P.querySelectorAll("[data-job]").forEach(b=>b.onclick=()=>act(()=>chooseJob(b.dataset.job)));
+  if($("reroll"))$("reroll").onclick=()=>act(()=>{S.offer=offerJobs();S.flags.reroll=1});
+  if($("cjobok"))$("cjobok").onclick=()=>{const v=toTrad($("cjob").value).trim();if(!v){toast="先寫職業名";return refresh()}act(()=>chooseJob(v))};
+  P.querySelectorAll("[data-gift]").forEach(b=>b.onclick=()=>{const k=b.dataset.gift,g=GIFTS.find(x=>x.k===k);
+    if(g.broken&&giftArm!==k){giftArm=k;toast=BROKEN_WARN;return refresh()}giftArm=null;act(()=>chooseGift(k))});
+  if($("dm1"))$("dm1").onclick=()=>act(()=>demonChoice(true));
+  if($("dm2"))$("dm2").onclick=()=>act(()=>demonChoice(false));
+  if($("again"))$("again").onclick=()=>{newGame();toast="";refresh()};
+  if($("endbook"))$("endbook").onclick=sheetEnds;
+  P.querySelectorAll("[data-loot]").forEach(b=>b.onclick=()=>act(()=>{takeLoot(+b.dataset.loot);if(!S.loot)afterAct()}));
+  P.querySelectorAll("[data-fac]").forEach(b=>b.onclick=()=>act(()=>pickFaction(b.dataset.fac)));
+  P.querySelectorAll("[data-ev]").forEach(b=>b.onclick=()=>act(()=>chooseEv(+b.dataset.ev)));
+  if(S.draft){const y=S.draft.pay;
+    P.querySelectorAll("[data-inc]").forEach(b=>b.onclick=()=>{y[b.dataset.inc]++;refresh()});
+    P.querySelectorAll("[data-dec]").forEach(b=>b.onclick=()=>{const k=b.dataset.dec;y[k]=Math.max(k==="clockN"?1:0,y[k]-1);refresh()});
+    if($("dsk"))$("dsk").onchange=()=>{const v=$("dsk").value;S.draft.sk=v===""?null:+v;refresh()};
+    if($("ditem"))$("ditem").onchange=()=>{y.item=$("ditem").value||null;refresh()};
+    if($("dowe"))$("dowe").onchange=()=>{y.owe=$("dowe").value||null;refresh()};
+    if($("dclk"))$("dclk").onchange=()=>{y.clock=$("dclk").value||null;y.clockN=y.clock?Math.max(1,y.clockN):0;refresh()};
+    $("dok").onclick=()=>act(()=>commitDraft());
+    $("dno").onclick=()=>act(()=>cancelDraft());
+  }
+}
+
+/* ───── 打字 ───── */
+function renderSay(){
+  if(S.phase!=="play"){$("say").innerHTML="";return}
+  const on=AI.on(),dis=busyNow()?"disabled":"";
+  $("say").innerHTML=`<textarea id="sayt" rows="2" placeholder="想做什麼都可以，用一句話說。例如：去河邊／跟${esc((personByRole("friend")||{}).n||"她")}說話／我想偷偷跟蹤勇者" ${dis}></textarea>
+   <div class="row2"><button class="pri" id="sayb" ${dis}>${busy?"AI 想一下…":"送出"}</button>
+   <span class="note">${on?"程式先認；認不出來才問 AI。成敗都是程式算。":"還沒設定 AI（⚙）：只認「去＋地點、睡、吃、休息、探索、打怪、人名、過到有事、打工」，其他用按鈕。"}</span></div>`;
+  $("sayb").onclick=sendSay;
+}
+async function sendSay(){
+  const t=($("sayt").value||"").trim();if(!t||busy)return;
+  const a=localParse(t);
+  if(a){if(a.act==="retire")return sheetPanel();return act(()=>doAct(a),t)}
+  if(!AI.on()){toast="聽不懂。沒有 AI 時只認簡單的話，其他用下面的按鈕。";return refresh()}
+  busy=true;refresh();
+  try{const r=await aiParse(t);busy=false;
+    if(r.act==="retire")return sheetPanel();
+    act(()=>r.act==="free"?freeAct(r.way,r.say,r.lv):doAct(r),t);
+  }catch(e){busy=false;toast="AI 沒回應："+(e.message||e);refresh()}
+}
+
+/* ───── 每個動作都走這裡：做 → 存 → 畫 → 旁白 ───── */
+let narrFrom=0;
+function act(fn,said){
+  toast="";narrFrom=S.logN||0;
+  try{const r=fn();if(r&&r.err)toast=r.err}catch(e){toast="程式出錯："+(e.message||e);console.error(e)}
+  refresh();narrate(said);
+}
+async function narrate(said){
+  if(!AI.on()||!narrOn())return;
+  const fresh=S.log.filter(l=>(l.n||0)>narrFrom&&l.who!=="narr");if(!fresh.length)return;
+  if(!fresh.some(l=>l.who==="story"))return;           // 只有系統訊息的不寫
+  const anchor=fresh[fresh.length-1],prev=(S.log.filter(l=>l.who==="narr").slice(-1)[0]||{}).t||"";
+  try{const t=await aiNarrate(said,fresh.slice(-8).map(l=>l.t).join("\n"),prev);if(!t||t===prev)return;
+    const i=S.log.indexOf(anchor),e={n:anchor.n,d:anchor.d,s:anchor.s,t,who:"narr"};
+    if(i<0)S.log.push(e);else S.log.splice(i+1,0,e);refresh()}catch(e){}
+}
+
+/* ───── 選單 ───── */
+function renderMenu(){
+  const m=$("menu");
+  if(S.phase!=="play"){m.innerHTML=`<button data-k="ends">結局簿</button><button data-k="help">教學</button>`;bindMenu();return}
+  const pl=PLACES[S.at],lock=busyNow(),meal=["早飯","晚飯"].includes(SLOTS[S.slot]);
+  const B=[["explore","探索"],...(pl.mons?[["hunt","打怪"]]:[]),["move","移動"],["people",`人 ${here().length+S.party.length}`],
+    ["rest","休息"],["sleep","睡覺"],...(meal?[["eat","吃飯"]]:[]),...(pl.shop||pl.temple||pl.board?[["town",pl.n]]:[]),["ff","快進"],
+    ["bag","背包"],["skills","技能"],["panel","系統面板"],["map","地圖"],["ends","結局簿"],["help","教學"]];
+  const info=["bag","skills","panel","map","ends","help","people","town"];
+  m.innerHTML=B.map(([k,t])=>`<button data-k="${k}" ${lock&&!info.includes(k)?"disabled":""}>${esc(t)}</button>`).join("");
+  bindMenu();
+}
+function bindMenu(){$("menu").querySelectorAll("button").forEach(x=>x.onclick=()=>menuClick(x.dataset.k))}
+function menuClick(k){
+  toast="";
+  const A={explore:()=>explore(),hunt:()=>hunt(),rest:()=>rest(),sleep:()=>{sleepNow();afterAct()},eat:()=>eatWith()};
+  if(A[k])return act(A[k]);
+  ({move:sheetMove,people:sheetPeople,town:sheetTown,ff:sheetFF,bag:sheetBag,skills:sheetSkills,panel:sheetPanel,map:sheetMap,ends:sheetEnds,help:sheetHelp}[k]||(()=>{}))();
+}
+function refresh(){save();renderStatus();renderPanel();renderSay();renderMenu();renderLog()}
+
+/* ───── 彈出頁（照搬劇本 2：上下都有關閉；手機「上一頁」只關這一頁） ───── */
+function sheetHist(){try{if(!(history.state&&history.state.sh))history.pushState({sh:1},"")}catch(e){}}
+function dropHist(){try{if(history.state&&history.state.sh)history.back()}catch(e){}}
+let sheetFn=null;
+function sheet(html,fn){sheetFn=fn||null;$("sbody").innerHTML=`<div class="sxtop"><button class="close2" id="sx0">✕ 關閉</button></div>`+html+`<button class="close" id="sx">關閉</button>`;
+  if(!$("sheet").classList.contains("on")){$("sheet").classList.add("on");sheetHist()}$("sx").onclick=closeSheet;$("sx0").onclick=closeSheet}
+function closeSheet(fromBack){$("sheet").classList.remove("on");if(fromBack!==true)dropHist();refresh()}
+/* 在彈出頁裡做事：做完關掉（會花時間、可能跳事件的）或重畫這一頁（買東西這類） */
+function sAct(fn,stay){toast="";narrFrom=S.logN||0;let r;try{r=fn()}catch(e){r={err:"程式出錯："+(e.message||e)};console.error(e)}
+  if(r&&r.err){toast=r.err;if(stay&&sheetFn)return sheetFn(r.err);return closeSheet()}
+  if(stay&&sheetFn&&!busyNow())return sheetFn();closeSheet();narrate()}
+const sNote=msg=>msg?`<div class="toast">${esc(msg)}</div>`:"";
+const lockNote=()=>busyNow()?`<div class="note bad-t">先處理眼前的事（面板上的事件或判定）。</div>`:"";
+
+function sheetMove(msg){
+  const rs=roads(S.at);
+  sheet(`<h3>移動</h3><div class="note">從${esc(PLACES[S.at].n)}可以去：</div>${lockNote()}${sNote(msg)}`+rs.map(r=>{const P=PLACES[r.to];
+    return `<div class="rr"><span><b>${S.visited[r.to]?esc(P.n):esc(P.n)+"（沒去過）"}</b> ${P.lv} 級<br><small class="note">${r.n>=8?`走 ${Math.floor(r.n/8)} 天，路上睡 ${Math.floor(r.n/8)} 晚`:`花 ${r.n} 個時段`}</small></span><button data-to="${r.to}" ${busyNow()?"disabled":""}>去</button></div>`}).join(""),sheetMove);
+  $("sbody").querySelectorAll("[data-to]").forEach(b=>b.onclick=()=>sAct(()=>move(b.dataset.to)));
+}
+function relLine(p){const need=REL_SEG[p.rel];return `${REL[p.rel]}${need&&p.rel>=2&&p.rel<6?`（${p.relFill}/${need}）`:""}`}
+function sheetPeople(msg){
+  const tl=teachList(),hp=here(),pt=partyP();
+  const row=(p,inParty)=>{const e=p.exp,canT=tl.some(x=>x.p.id===p.id);
+    return `<div class="rr"><span><b>${esc(p.n)}</b> ${e?`${esc(p.job)}・${esc(p.tag)}`:"（還沒好好說過話）"}${p.captive?"・<b>被關著</b>":""}<br><small class="note">${relLine(p)}${e&&e.know?`・心結：${esc(e.knot)}`:""}${e&&(hasTag("鑑定眼"))?`・想要：${esc(e.want)}`:""}${(S.owe[p.id]||0)>0?`・你欠他 ${S.owe[p.id]}`:(S.owe[p.id]||0)<0?`・他欠你 ${-S.owe[p.id]}`:""}</small></span>
+      <span>${p.captive?"":`<button data-talk="${p.id}">說話</button>`}${!inParty&&!p.captive&&p.rel>=4&&S.party.length<3?`<button data-inv="${p.id}">入隊</button>`:""}${canT?`<button data-teach="${p.id}">學</button>`:""}${inParty?`<button data-dis="${p.id}">離隊</button>`:""}</span></div>`};
+  const others=Object.values(S.people).filter(p=>p.alive&&p.at!==S.at&&!S.party.includes(p.id));
+  sheet(`<h3>人</h3>${lockNote()}${sNote(msg)}<div class="note">說話一天每人算一次關係進度；到「信賴」才肯入隊（最多 3 人）；「陌生」以上、他會你不會的，可以付學費學。</div>
+    ${pt.length?`<div class="lbl">隊伍</div>`+pt.map(p=>row(p,true)).join(""):""}
+    <div class="lbl">這裡（${esc(PLACES[S.at].n)}）</div>${hp.map(p=>row(p,false)).join("")||`<div class="note">沒有人。</div>`}
+    <div class="lbl">其他同學</div><div class="note">${others.length} 人不在這裡。${S.split?"分裂之後各派散開了，打聽消息看系統面板的廣播。":""}</div>`,sheetPeople);
+  const B=$("sbody"),dis=busyNow();
+  B.querySelectorAll("[data-talk]").forEach(b=>{b.disabled=dis;b.onclick=()=>sAct(()=>talkTo(b.dataset.talk))});
+  B.querySelectorAll("[data-inv]").forEach(b=>{b.disabled=dis;b.onclick=()=>sAct(()=>invite(b.dataset.inv))});
+  B.querySelectorAll("[data-dis]").forEach(b=>b.onclick=()=>sAct(()=>dismiss(b.dataset.dis),true));
+  B.querySelectorAll("[data-teach]").forEach(b=>{b.disabled=dis;b.onclick=()=>sheetTeach(b.dataset.teach)});
+}
+function sheetTeach(pid){
+  const p=S.people[pid],L=teachList().filter(x=>x.p.id===pid);
+  sheet(`<h3>跟${esc(p.n)}學</h3><div class="note">付學費一定學得到。學費：${money(PRICES.teach)}，或欠他一個人情（他會記得）。技能上限：${skCap()}。</div>`+
+    L.map(x=>`<div class="rr"><span><b>${esc(x.s.n)}</b>（${x.s.lv}）<br><small class="note">${esc(x.s.acts.join("、"))}</small></span><span><button data-g="${esc(x.s.n)}">${money(PRICES.teach)}</button><button data-o="${esc(x.s.n)}">欠人情</button></span></div>`).join(""));
+  $("sbody").querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>sAct(()=>teach(pid,b.dataset.g,"gold")));
+  $("sbody").querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>sAct(()=>teach(pid,b.dataset.o,"owe")));
+}
+function sheetTown(msg){
+  const pl=PLACES[S.at],dis=busyNow()?"disabled":"";let h=`<h3>${esc(pl.n)}</h3>${lockNote()}${sNote(msg)}<div class="note">你有 ${broken("money")?"∞":money(S.silver)}。</div>`;
+  if(pl.shop)h+=`<div class="lbl">雜貨店</div>`+SHOP.map(it=>`<div class="rr"><span><b>${esc(it.n)}</b> ${money(it.p)}<br><small class="note">${esc(it.d)}</small></span><button data-buy="${it.k}">買</button></div>`).join("")+
+    Object.keys(S.items).filter(k=>/的素材$/.test(k)).map(k=>`<div class="rr"><span>${esc(k)} ×${S.items[k]}</span><button data-sell="${esc(k)}">賣</button></div>`).join("");
+  if(pl.temple){const bad=S.tags.filter(t=>BAD_SHOW.includes(t)&&t!=="疲累");
+    h+=`<div class="lbl">神殿</div>`+(bad.length?bad.map(t=>`<div class="rr"><span>治〔${esc(t)}〕</span><span><button data-heal="${esc(t)}" ${dis}>${money(PRICES.heal_tag)}</button><button data-healo="${esc(t)}" ${dis}>欠神殿人情</button></span></div>`).join(""):`<div class="note">你身上沒有要治的傷。</div>`);}
+  if(pl.board){genBoard();const mine=S.jobs.filter(j=>!j.done);
+    h+=`<div class="lbl">委託板（同時最多接 2 件）</div>`+S.board.map(b=>`<div class="rr"><span>${esc(b.t)}（${b.lv}）<br><small class="note">報酬 ${money(b.pay)}</small></span><button data-job2="${b.id}">接</button></div>`).join("")+
+      (mine.length?`<div class="note">接了：${mine.map(j=>`${esc(j.t)}（${j.kind==="gather"?Math.min(j.n,S.items[j.what]||0):j.got}/${j.n}）`).join("；")}</div><button data-turn="1">交委託</button>`:"");}
+  sheet(h,sheetTown);
+  const B=$("sbody");
+  B.querySelectorAll("[data-buy]").forEach(b=>b.onclick=()=>sAct(()=>buy(b.dataset.buy),true));
+  B.querySelectorAll("[data-sell]").forEach(b=>b.onclick=()=>sAct(()=>sell(b.dataset.sell),true));
+  B.querySelectorAll("[data-heal]").forEach(b=>b.onclick=()=>sAct(()=>heal(b.dataset.heal,"gold")));
+  B.querySelectorAll("[data-healo]").forEach(b=>b.onclick=()=>sAct(()=>heal(b.dataset.healo,"owe")));
+  B.querySelectorAll("[data-job2]").forEach(b=>b.onclick=()=>sAct(()=>takeJob(b.dataset.job2),true));
+  B.querySelectorAll("[data-turn]").forEach(b=>b.onclick=()=>sAct(()=>turnIn(),true));
+}
+function sheetFF(){
+  const inn=PLACES[S.at].inn,dis=busyNow()?"disabled":"";
+  sheet(`<h3>快進</h3><div class="note">一句話就過去，不用一個時段一個時段按。路上有事件、有新傳聞就停下來。</div>${lockNote()}
+    <div class="btnrow"><button id="ff1" ${dis}>過到有事（最多 30 天）</button></div>
+    <div class="btnrow"><button id="ff2" ${!inn||busyNow()?"disabled":""}>打工 7 天${inn?"（每天 3 銀，住旅館 1 銀）":"（要在有旅館的地方）"}</button></div>`);
+  $("ff1").onclick=()=>sAct(()=>fastForward("ff"));$("ff2").onclick=()=>sAct(()=>fastForward("work"));
+}
+function sheetBag(msg){
+  const ks=Object.keys(S.items);
+  sheet(`<h3>背包</h3>${sNote(msg)}<div class="note">武器：${S.gear.w?`鐵劍（${S.gear.w}）`:"沒有"}・防具：${S.gear.a?"皮甲":"沒有"}</div>`+
+    (ks.length?ks.map(k=>`<div class="rr"><span>${esc(k)} ×${S.items[k]}</span><span>${k==="治療藥水"?`<button data-drink="1">喝</button>`:""}${S.cores&&S.cores[k]?`<button data-abs="${esc(k)}" ${busyNow()?"disabled":""}>吸收</button>`:""}</span></div>`).join(""):`<div class="note">空的。</div>`)+
+    `<div class="note" style="margin-top:8px">素材拿去有店的地方賣；魔核吸收一次學會一個技能；肉、藥草可以在判定時當代價用掉。</div>`,sheetBag);
+  const B=$("sbody");
+  B.querySelectorAll("[data-drink]").forEach(b=>b.onclick=()=>sAct(()=>drink(),true));
+  B.querySelectorAll("[data-abs]").forEach(b=>b.onclick=()=>sAct(()=>absorb(b.dataset.abs)));
+}
+let integSel=[];
+function sheetSkills(msg){
+  sheet(`<h3>技能</h3>${sNote(msg)}<div class="note">技能上限 ${skCap()}（你的等級＋1）。每個技能一天最多用 3 次；做法對路才算優勢。勾 3 個同等級的可以「整合」成高一級的（花 1 個時段）。</div>`+
+    S.skills.map((s,i)=>`<label class="ck"><input type="checkbox" data-i="${i}" ${integSel.includes(i)?"checked":""}><span><b>${esc(s.n)}</b>（${s.lv}）${esc(s.acts.join("、"))}・今天還能用 ${usesLeft(s)} 次</span></label>`).join("")+
+    `<button id="integ" ${integSel.length===3&&!busyNow()?"":"disabled"}>整合勾選的 3 個</button>
+    <div class="lbl">標籤</div><div class="note">${S.tags.map(t=>`〔${esc(t)}〕`).join("")}</div>`,sheetSkills);
+  $("sbody").querySelectorAll("[data-i]").forEach(c=>c.onchange=()=>{const i=+c.dataset.i;integSel=c.checked?integSel.concat(i).slice(-3):integSel.filter(x=>x!==i);sheetSkills()});
+  $("integ").onclick=()=>{const sel=integSel;integSel=[];sAct(()=>integrate(sel))};
+}
+function sheetPanel(){
+  const clocks=S.clocks.filter(c=>!c.done&&(c.fill>0||c.full));
+  const nw=S.news.slice(-15).reverse();
+  const fk=FIRST_KINDS.map(k=>`<tr><td>${k}</td>${GRADES.map(g=>`<td>${S.firsts[k+g]?"✔":"·"}</td>`).join("")}</tr>`).join("");
+  sheet(`<h3>系統面板</h3>
+    <div class="note">${grade()} 級・BP ${S.bp}${titleOf(S.bp)?`・${titleOf(S.bp)}`:""}・陣營 ${alignTag()}・榮譽 ${S.honor}／100（50 是中立）</div>
+    <div class="bar"><i style="width:${S.honor}%"></i></div>
+    <div class="lbl">正在走的鐘</div>${clocks.length?clocks.map(c=>`<div class="note">${c.kind==="danger"?"⚠ ":"◇ "}${esc(EVENTS[c.ev].n)}${c.who&&S.people[c.who]?`（${esc(S.people[c.who].n)}）`:""}：${c.full?"滿了，等你到場":`${c.fill}/${c.seg}`}</div>`).join(""):`<div class="note">沒有。</div>`}
+    <div class="lbl">廣播與傳聞</div>${nw.map(n=>`<div class="note">第${n.d}天〔${esc(n.kind)}〕${esc(n.t)}</div>`).join("")||`<div class="note">還沒有。</div>`}
+    <div class="lbl">第一次（BP 只從這裡來）</div><table><tr><th></th>${GRADES.map(g=>`<th>${g}</th>`).join("")}</tr>${fk}</table>
+    <div class="lbl">退休</div><div class="note">隨時都能退休。有 ${money(RETIRE_GOLD)} →「平凡的一生」，沒有 →「流浪在異世界」。</div>
+    <button id="retire" class="bad">${retireArm?"再按一次：確定退休（遊戲結束）":"退休"}</button>
+    ${S.gift&&S.gift.broken?`<div class="lbl">破壞型金手指</div><button id="brk" class="bad">${breakArm?"再按一次：讓世界崩壞（遊戲結束）":"用到底"}</button>`:""}`,sheetPanel);
+  $("retire").onclick=()=>{if(!retireArm){retireArm=true;return sheetPanel()}retireArm=false;sAct(()=>retire())};
+  if($("brk"))$("brk").onclick=()=>{if(!breakArm){breakArm=true;return sheetPanel()}breakArm=false;sAct(()=>breakWorld())};
+}
+function sheetMap(){
+  const pl=k=>`<li>${S.at===k?"📍":""}${S.visited[k]?`<b>${esc(PLACES[k].n)}</b>（${PLACES[k].lv}）`:"？？？"}</li>`;
+  const area=a=>Object.keys(PLACES).filter(k=>PLACES[k].area===a);
+  sheet(`<h3>地圖</h3><div class="tutb"><ul><li>世界<ul><li>Atales 大陸<ul><li>Atales 帝國<ul>
+    <li>邊境地方<ul>${area("邊境地方").map(pl).join("")}</ul></li>
+    <li>王都地方<ul>${area("王都地方").map(pl).join("")}</ul></li></ul></li></ul></li></ul></li></ul></div>
+    <div class="note">路：${ROADS.filter(r=>S.visited[r[0]]||S.visited[r[1]]).map(r=>`${S.visited[r[0]]?PLACES[r[0]].n:"？？？"}—${S.visited[r[1]]?PLACES[r[1]].n:"？？？"}`).join("、")}</div>`);
+}
+function sheetEnds(){
+  let m={};try{m=JSON.parse(localStorage.getItem("isekai1_ends")||"{}")}catch(e){}
+  const lines=uniq(ENDINGS.map(e=>e.line));
+  sheet(`<h3>結局簿</h3><div class="note">拿到的結局會記在這台裝置。</div>`+lines.map(l=>`<div class="lbl">${esc(l)}</div>`+ENDINGS.filter(e=>e.line===l).map(e=>`<div class="note">${m[e.k]?`✔ <b>${esc(e.n)}</b>（第 ${m[e.k]} 天）`:`□ ${esc(e.n)}`}・${esc(e.need)}</div>`).join("")).join(""));
+}
+const TUTORIAL=[
+ ["怎麼玩",`<p>你和全班 35 個同學一起被召喚到異世界。每天 8 個時段，每個時段做一件事——什麼都能做，沒有分類。</p><p>下面的按鈕是常用的；想做別的就直接打字。設定了 AI（⚙）以後，打什麼都行：程式先認，認不出來才問 AI 是哪種行動。<b>成敗永遠是程式算的。</b></p>`],
+ ["判定：付代價",`<p>沒有屬性、沒有骰子判成敗。程式先算你的優勢（技能對路、標籤、對手比你弱、隊友……最多 +2），算出「要付幾項代價」。</p><ul><li>一項＝MP 2 點、或一截 HP、或多花一個時段、或用掉一樣東西、或欠人情、或讓一個危機鐘走一格</li><li>付夠＝成功；多付 1 項＝大成功；不夠＝失敗</li></ul>`],
+ ["事件和鐘",`<p>有事情在醞釀的時候，系統面板會出現「鐘」。⚠ 危機鐘滿了，壞事會發生；◇ 進度鐘滿了，機會會出現。只有跟你有關的鐘會走（你在那裡、那個人跟著你）。</p><p>鐘滿了就是事件，像奇遇一樣：擲幸運骰決定開頭是好是壞，然後你來選。</p>`],
+ ["變強：只靠「第一次」",`<p>BP 只從「第一次」來：第一次打倒某等級的敵人、第一次完成某等級的委託、第一次跟某等級的人學到東西、第一次到某等級的地方、第一次過某等級的試煉。重複做不給。</p>`],
+ ["倒下",`<p>HP 歸零不會死：你會在營地或村子醒來，身上多一條〔重傷〕，要到神殿才治得好。</p>`],
+ ["結局",`<p>隨時都能退休（系統面板）。其他結局（回家、管理員、魔王復活）還在做；結局簿看得到全部。</p>`]
+];
+function sheetHelp(){sheet(`<h3>教學</h3>`+TUTORIAL.map(([t,h],i)=>`<details class="tut"${i<2?" open":""}><summary>${t}</summary><div class="tutb">${h}</div></details>`).join(""))}
+function exportText(){return S.log.map(l=>`第${l.d}天 ${SLOTS[l.s]||""}｜${l.t}`).join("\n")}
+
+/* ───── 設定（照搬劇本 2） ───── */
+function modeUI(){
+  $("mseg").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.m===MODE));
+  $("autobox").hidden=MODE==="list";$("listbox").hidden=MODE!=="list";
+  let c=null;try{c=JSON.parse(ls.g("mowu_free3")||"null")}catch(e){}
+  const good=ls.g("mowu_good");
+  $("autoinfo").innerHTML=`遊戲只用 OpenRouter 上價格為 0 的免費聊天模型，不會花你的點數。每回合最多試 3 個，成功的記下來下次先用。`+(good?`<br>上次成功：<b>${esc(shortName(good))}</b>`:"")+(c&&c.list?`<br>目前名單：${c.list.length} 個`:"");
+}
+function provUI(){
+  $("pseg").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.p===PROV));
+  $("gembox").hidden=PROV==="or";$("orbox").hidden=PROV==="gemini";
+  let c=null;try{c=JSON.parse(ls.g("mowu_gem")||"null")}catch(e){}
+  const good=ls.g("mowu_gem_good");
+  $("geminfo").innerHTML=`遊戲自己挑 Gemini 模型，flash 系列優先。<b>不花錢的前提：</b>這把 key 所在的 Google 專案沒有開計費。`+(good?`<br>上次成功：<b>${esc(good)}</b>`:"")+(c&&c.list?`<br>目前名單：${c.list.length} 個`:"");
+  $("narrseg").querySelectorAll("button").forEach(b=>b.classList.toggle("on",(b.dataset.n==="1")===narrOn()));
+}
+function snoteSet(t,bad){$("snote").textContent=t;$("snote").style.color=bad?"var(--bad)":""}
+let newgArmed=false,newgTimer=null;
+function disarmNewg(){newgArmed=false;$("newg").textContent="重新開始";snoteSet("")}
+function keepKey(k,el){const v=el.value.trim();if(v==="清除"){ls.d(k);el.value="";return}if(v)ls.s(k,v);else if(ls.g(k))el.value=ls.g(k)}
+function closeSet(fromBack){disarmNewg();keepKey("or_key",EL.key);keepKey("gm_key",EL.gkey);ls.s("or_model",EL.model.value.trim());$("setsheet").classList.remove("on");if(fromBack!==true)dropHist();refresh()}
+function download(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+function initSettings(){
+  $("mseg").querySelectorAll("button").forEach(b=>b.onclick=()=>{MODE=b.dataset.m;ls.s("mowu_mode",MODE);modeUI()});
+  $("pseg").querySelectorAll("button").forEach(b=>b.onclick=()=>{PROV=b.dataset.p;ls.s("mowu_prov",PROV);provUI()});
+  $("narrseg").querySelectorAll("button").forEach(b=>b.onclick=()=>{ls.s("isekai1_narr",b.dataset.n);provUI()});
+  $("regem").onclick=async()=>{const b=$("regem");keepKey("gm_key",EL.gkey);b.disabled=true;b.textContent="抓取中…";
+    try{await gemModels(true)}catch(e){snoteSet("抓不到："+(e.message||e),1)}b.disabled=false;b.textContent="重新抓 Gemini 模型名單";provUI()};
+  $("refree").onclick=async()=>{const b=$("refree");b.disabled=true;b.textContent="抓取中…";
+    try{await cachedList("free",true);ls.s("mowu_bad","{}")}catch(e){snoteSet("抓不到："+(e.message||e),1)}b.disabled=false;b.textContent="重新抓免費模型名單";modeUI()};
+  $("bhelp").onclick=sheetHelp;
+  $("bset").onclick=()=>{modeUI();provUI();snoteSet("");$("setsheet").classList.add("on");sheetHist()};
+  $("setdone0").onclick=()=>closeSet();
+  $("setdone").onclick=closeSet;
+  $("setsheet").onclick=e=>{if(e.target===$("setsheet"))closeSet()};
+  $("sheet").onclick=e=>{if(e.target===$("sheet"))closeSheet()};
+  $("pickfree").onclick=async()=>{const b=$("pickfree");b.disabled=true;b.textContent="查詢中…";
+    try{const r=await fetch("https://openrouter.ai/api/v1/models");const all=(await r.json()).data||[];
+      const free=all.filter(m=>{const p=m.pricing||{};return parseFloat(p.prompt||"1")===0&&parseFloat(p.completion||"1")===0}).sort((a,b)=>outCap(b)-outCap(a));
+      if(!free.length)throw new Error("沒查到免費模型");
+      const have=EL.model.value.split(/[\n,]/).map(s=>s.trim());
+      $("freelist").innerHTML=`<div class="note" style="margin-top:6px">點一下加進上面的清單。</div><div class="mlist">`+
+        free.map(m=>`<div class="mrow${have.includes(m.id)?" has":""}" data-id="${esc(m.id)}"><span class="nm2"><span class="t1">${esc(m.name||m.id)}</span><span class="t2">${esc(m.id)}</span></span></div>`).join("")+`</div>`;
+      $("freelist").querySelectorAll(".mrow").forEach(el=>el.onclick=()=>{const cur=EL.model.value.split(/[\n,]/).map(s=>s.trim()).filter(Boolean);
+        if(!cur.includes(el.dataset.id)){EL.model.value=cur.concat(el.dataset.id).join("\n");el.classList.add("has")}});
+    }catch(e){$("freelist").innerHTML=`<div class="note" style="color:var(--bad)">查不到：${esc(e.message||e)}</div>`}
+    b.disabled=false;b.textContent="列出現在免費的模型"};
+  $("exp").onclick=()=>download(new Blob([JSON.stringify(S)],{type:"application/json"}),`校車轉生_第${S.day}天.json`);
+  $("expst").onclick=()=>download(new Blob(["\ufeff"+exportText()],{type:"text/plain;charset=utf-8"}),`校車轉生_紀錄_第${S.day}天.txt`);
+  $("imp").onclick=()=>$("impfile").click();
+  $("impfile").onchange=()=>{const f=$("impfile").files[0];if(!f)return;const rd=new FileReader();
+    rd.onload=()=>{try{const o=JSON.parse(rd.result);if(!o||o.ver!==VER||!o.people)throw 0;S=o;busy=false;save();closeSet()}
+      catch(e){snoteSet("這不是這個版本的存檔。",1)}$("impfile").value=""};rd.readAsText(f)};
+  $("newg").onclick=()=>{
+    if(!newgArmed){newgArmed=true;$("newg").textContent="再按一次，確定清除進度";snoteSet("目前的進度會被清掉。想留著就先按「匯出存檔」。",1);
+      clearTimeout(newgTimer);newgTimer=setTimeout(disarmNewg,5000);return}
+    disarmNewg();newGame();busy=false;toast="";closeSet()};
+  window.addEventListener("popstate",()=>{if($("setsheet").classList.contains("on"))closeSet(true);else if($("sheet").classList.contains("on"))closeSheet(true)});
+}
+initSettings();
+if(!load())newGame();
+refresh();
