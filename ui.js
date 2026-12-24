@@ -65,7 +65,7 @@ function draftHtml(){
   const sks=S.skills.map((s,i)=>({s,i})).filter(x=>usesLeft(x.s)>0);
   const step=(k,label,max)=>`<div class="step"><span>${label}</span><button data-dec="${k}">−</button><span>${y[k]}</span><button data-inc="${k}" ${y[k]>=max?"disabled":""}>＋</button></div>`;
   return `<div class="box${d.q.fight?" enc":""}"><b>${esc(d.q.why||ACTS[d.q.act])}</b>　<span class="note">做法：${ACTS[d.q.act]}・對手 ${d.q.lv} 級</span>
-    <div class="arts">${p.lines.map(([t,n])=>`<div>${esc(t)}　${n>0?"+"+n:n}</div>`).join("")||"<div>沒有優勢也沒有劣勢</div>"}</div>
+    <div class="arts">${p.lines.map(([t,n])=>`<div>${esc(t)}　${n>0?"+"+n:n<0?n:""}</div>`).join("")||"<div>沒有優勢也沒有劣勢</div>"}</div>
     <label class="ck">用技能 <select id="dsk"><option value="">不用</option>${sks.map(x=>`<option value="${x.i}" ${d.sk===x.i?"selected":""}>${esc(x.s.n)}（${x.s.lv}，${x.s.acts.join("、")}，今天還能用 ${usesLeft(x.s)} 次）</option>`).join("")}</select></label>
     <div class="lbl">${p.need===0?"<b>不用付代價，直接按確定就會成功。</b>想要大成功才多付 1 項。":`要付 <b>${p.need}</b> 項代價才會成功（多付 1 項＝大成功）`}</div>
     ${step("mp",`MP（一項 2 點，剩 ${S.mp}）`,o.mpMaxN)}

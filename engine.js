@@ -289,7 +289,9 @@ function plan(q){
   if(q.great){net+=1;lines.push(["運氣很好",1])}
   if(net>2){lines.push([`優勢最多 +2`,2-net]);net=2}
   const need=Math.max(0,2-net);   // v0.4：基準 2 項（Muse 測：原本 1 項，幾乎都零代價）
-  return {lines,net,need,unit:Math.max(1,Math.ceil((25+8*og)/4*(S.gear.a?0.75:1))),og};
+  const need2=(q.act==="fight"&&og>=mg-1)?Math.max(1,need):need;   // v0.10（Michael 12-24 22:09 選 B）：戰鬥至少付 1 項，對手比你低 2 級以上才免費
+  if(need2>need)lines.push(["打架至少付 1 項（對手比你低 2 級以上才免費）",0]);
+  return {lines,net,need:need2,unit:Math.max(1,Math.ceil((25+8*og)/4*(S.gear.a?0.75:1))),og};
 }
 function openDraft(q){
   if(q.ev!=null&&S.ev&&S.ev.ver==="great")q.great=true;
