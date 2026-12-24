@@ -7,9 +7,9 @@
 Object.assign(EVENTS,{
  /* BP 10：維斯佩拉出現（Michael 21:21）；劇情殺（22:01）：第一次死掉就見到女神 */
  vespera_kill:{n:"維斯佩拉",on:"thing",kind:"prog",seg:1,rate:0,omen:"",
-  fire:"黑色的翅膀遮住了天空。維斯佩拉落在你面前，看了一眼你的面板：「聖者候補？」",
+  fire:"黑色的翅膀遮住了天空。維斯佩拉落在你面前，看了一眼你的面板：「聖者候補？……女神要見你。」她朝你伸出手。",
   ver:{great:"她好像有點滿意。",good:"她的表情很平靜。",normal:"她皺了一下眉。",bad:"她看你的眼神像在看一隻蟲。"},
-  ch:[{t:"……",eff:{die:1}}]},
+  ch:[{t:"「見她？怎麼見——」",eff:{die:1}},{t:"往後退",eff:{die:1}}]},
  goddess_first:{n:"女神",on:"thing",kind:"prog",seg:1,rate:0,omen:"",
   fire:"你死了。四周一片白。九對光的翅膀在你面前張開——是九翼女神。她把手放在你的胸口：「鑰匙。」",
   ver:{great:"她的聲音很溫柔。",good:"她的聲音很遠。",normal:"她沒有看你的臉。",bad:"她的手很冷。"},
@@ -123,7 +123,7 @@ function storyEff(eff,who){
 /* 死一次：沒見過女神→見女神；死亡免疫→死不了 */
 function storyDie(){
   if(S.gift&&S.gift.k==="deathless"){log("維斯佩拉的手穿過你的胸口。……你沒死。她皺起眉頭，什麼也沒說，飛走了。","story");return}
-  if(!S.flags.metGoddess){S.flags.metGoddess=1;log("維斯佩拉的手穿過你的胸口。你倒下去的時候，聽到她說：「去見她吧。」","story");forceEvent("goddess_first");return}
+  if(!S.flags.metGoddess){S.flags.metGoddess=1;log("維斯佩拉的手穿過你的胸口。不痛，只是很冷。「別怕。死一次，才見得到她。」你倒下去的時候，她就站在旁邊看著。","story");forceEvent("goddess_first");return}
   log("維斯佩拉的手穿過你的胸口。你又醒了過來，身上多了〔重傷〕。","story");if(!hasTag("重傷"))S.tags.push("重傷");S.hp=1;
 }
 /* 在 first()（拿到 BP）之後：BP 10 維斯佩拉、S 級女神的試煉 */
