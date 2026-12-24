@@ -128,6 +128,7 @@ function storyDie(){
 }
 /* 在 first()（拿到 BP）之後：BP 10 維斯佩拉、S 級女神的試煉 */
 function storyOnBp(){
+  if(S.bp>=7&&!S.flags.vesperaOmen){S.flags.vesperaOmen=1;news("有人在夜空裡看到黑色的翅膀。聽說女神的使徒在找升得快的人。","傳聞")}
   if(S.bp>=10&&!S.flags.vesperaSeen){S.flags.vesperaSeen=1;forceEvent("vespera_kill");
     news("女神的使徒維斯佩拉在王都的大神殿。聽說她在找能一起對付魔王的人。","廣播");addClock("vespera_meet")}
   if(grade()==="S"&&!S.flags.trialOpen){S.flags.trialOpen=1;news("王都大神殿最深處的門開了：九翼女神的試煉。","廣播");const c=addClock("goddess_trial");if(c){c.fill=c.seg;c.full=true;queueEvent(c)}}
@@ -170,7 +171,7 @@ function forge(item){
   if(S.silver<FORGE_PRICE&&!broken("money"))return {err:`錢不夠（${money(FORGE_PRICE)}）`};if(!broken("money"))S.silver-=FORGE_PRICE;
   S.items[item]--;if(!S.items[item])delete S.items[item];
   const lv=gi(c.lv)>gi(S.gear.w)?c.lv:S.gear.w;S.gear.w=lv;S.gear.magic=c.sk[0];
-  log(`鐵匠把${item}嵌進你的武器。武器變成 ${lv} 級，帶著【${c.sk[0]}】的力量。`,"story");useSlot(1);return {ok:true};
+  log(`鐵匠艾德溫把${item}嵌進你的武器。武器變成 ${lv} 級，帶著【${c.sk[0]}】的力量。`,"story");useSlot(1);return {ok:true};
 }
 /* 同學會死（Claude 定，v0.11）：被關 40 天以上；分裂後每 7 天，狠的派系 3% */
 function storyDeaths(){

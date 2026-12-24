@@ -246,7 +246,8 @@ function applyEff(eff,o){
   if(eff.flag)S.flags[eff.flag]=1;
   if(eff.dark){const w=who||(S.ev&&S.ev.who&&S.people[S.ev.who]);darken(w,eff.dark)}
   if(eff.small&&grade()==="F"){const h0=S.honor;S.honor=Math.min(100,S.honor+1);if(S.honor!==h0)log(`（幫了個小忙，榮譽 +1 → ${S.honor}；到 E 級以後小忙就不加了）`,"sys")}   // Michael 12-24 20:08
-  if(eff.rescue){const p=classmates().find(x=>x.alive&&!x.role&&!x.captive&&x.at!==S.at&&!S.party.includes(x.id));if(p){p.at=S.at;expand(p);p.rel=Math.max(p.rel,4);log(`他是${p.n}。他現在信賴你。`,"sys")}}
+  if(eff.rescue){const p=classmates().find(x=>x.alive&&!x.role&&!x.captive&&x.at!==S.at&&!S.party.includes(x.id));if(p){p.at=S.at;expand(p);p.rel=Math.max(p.rel,4);
+    const room=S.party.filter(id=>!S.people[id].legend).length<3;if(room)S.party.push(p.id);log(fill(`他是{p}。他現在信賴你${room?"，跟著你走（入隊了）":"（隊伍滿了，他留在這裡）"}。`,{p:p.n}),"sys")}}
   if(eff.free&&who){who.at=S.at;who.captive=false;news(eff.free===2?`${who.n}被搶回來了。`:`${who.n}被贖回來了。`)}
   if(eff.calm&&who){const c=clockByEv("grudge",who.id);if(c){c.fill=0;c.full=false;c.omened=false}}
   if(eff.leave&&who){S.party=S.party.filter(id=>id!==who.id);who.at=pick(["village","forest","camp"])}
@@ -507,7 +508,7 @@ function explore(){
   if(ptc){const E=EVENTS[ptc.ev];tick(ptc,2);log(ptc.full?`你在${pl.n}找到了：${E.n}。`:`你在${pl.n}四處看看。${E.omen||"好像有什麼事。"}（${E.n} ${ptc.fill}/${ptc.seg}）`,"story");useSlot(1);return {ok:true}}
   if(pl.mons&&rng()<0.5){const m=pick(pl.mons);startFight({mon:m});return {fight:true}}
   if(["村","城"].includes(pl.kind)){const heard=S.heard||(S.heard=[]);const own=(PLACE_RUMORS[S.at]||[]).filter(t=>!heard.includes(t));const left=own.length?own:TOWN_RUMORS.filter(t=>!heard.includes(t));
-    if(left.length){const t=pick(left);heard.push(t);log(`你在${pl.n}逛了一圈。${t}`,"story");news(t,"傳聞")}else log(`你在${pl.n}逛了一圈，聽到的都是講過的事。`,"story");useSlot(1);return {ok:true}}
+    if(left.length){const t=pick(left);heard.push(t);log(`你在${pl.n}逛了一圈，聽到一件事。`,"story");news(t,"傳聞")}else log(`你在${pl.n}逛了一圈，聽到的都是講過的事。`,"story");useSlot(1);return {ok:true}}
   const finds=S.at==="river"?"藥草":S.at==="forest"||S.at==="deep"?"木材":"石頭";
   if(!addItem(finds)){useSlot(1);return {ok:true}}log(`你在${pl.n}四處看看，撿到一份${finds}。`,"story");boardProgress("gather",finds);useSlot(1);return {ok:true};
 }
@@ -528,11 +529,12 @@ function talkLines(p,firstTime){
   else if((p.dark||0)>=4)L.push((p.dark||0)>=6?"{p}說話的時候，眼睛裡好像有什麼黑色的東西。":"{p}的眼神有點陰。");
   else if(p.scar&&firstTime)L.push(`你注意到他${p.scar}。他頭上浮著面板：${pGrade(p)} 級。他自己看不見。`);
   else if(p.debt&&firstTime)L.push(`你想起來：${p.debt}。`);
-  else if(!firstTime){const told=S.told||(S.told=[]);const nw=S.news.slice(-5).filter(n=>!n.t.includes(p.n)&&!told.includes(n.t));const t=pick(NOW_SAY);
+  else if(!firstTime){const told=S.told||(S.told=[]);const nw=S.news.slice(-5).filter(n=>!n.t.includes(p.n)&&!told.includes(n.t));const t=pick(NOW_SAY.filter(x=>!(x.includes("{day}")&&S.day<3)&&!(x.includes("待得有點煩")&&S.day<5)&&!(x.includes("守夜")&&S.day<2)));
     const n1=nw.length?pick(nw).t:"";if(n1){told.push(n1);if(told.length>40)told.shift()}
     if(!t.includes("{news}")||n1)L.push(t.replace("{news}",n1).replace("{day}",S.day).replace("{at}",PLACES[p.at].n))}
   if(p.rel>=4&&!p.exp.know&&!p.world&&rng()<0.3){p.exp.know=true;L.push(`{p}說了一件沒跟別人說過的事：他${p.exp.knot.replace("他／她","他")}。`)}
-  return L.join("");
+  // 第二句以後不再叫全名（Muse 21:01／00:22：每句都重複全名）
+  let out=L.join(""),n=0;out=out.replace(/\{p\}/g,()=>n++===0?"{p}":"他");return out;
 }
 function qmTalk(p){
   if(!S.flags.qm_asked){S.flags.qm_asked=1;const c=addClock("qm_debt",{who:p.id});if(c){c.fill=c.seg;c.full=true;queueEvent(c)}return}
@@ -574,7 +576,7 @@ function teach(pid,skn,how){   // 去學：付學費一定學到（學費＝老�
   S.taught[pid+skn]=1;learn(s.n,s.acts,s.lv);first("人",pGrade(p));
   log(how==="copy"?`你看${p.n}用了一次【${s.n}】，就學會了。`:`${p.n}教你【${s.n}】。學費：${how==="gold"?money(PRICES.teach):"欠他一個人情"}。`,"story");useSlot(1);return {ok:true};
 }
-function rest(){S.stats.menu++;const h=Math.ceil(hpMax()/4);S.hp=Math.min(hpMax(),S.hp+h);log(`你休息了一會兒（HP +${h}）。`,"sys");useSlot(1);return {ok:true}}
+function rest(){S.stats.menu++;const h=Math.ceil(hpMax()/4);S.hp=Math.min(hpMax(),S.hp+h);const tired=hasTag("疲累");S.tags=S.tags.filter(t=>t!=="疲累");log(`你休息了一會兒（HP +${h}${tired?"，〔疲累〕消了":""}）。`,"sys");useSlot(1);return {ok:true}}
 
 /* 村子：旅館、店、神殿、委託板 */
 function buy(k){const it=SHOP.find(x=>x.k===k);const pl=PLACES[S.at];if(!it||!pl.shop)return {err:"這裡沒有店"};if(it.only&&it.only!==S.at)return {err:"這裡不賣"};if(it.k==="house"&&S.flags.house)return {err:"你已經有房子了"};
@@ -588,7 +590,7 @@ function sell(item){const m=/(.+)的素材$/.exec(item);if(!m||!(S.items[item]>0
 function heal(tag,how){const pl=PLACES[S.at];if(!pl.temple)return {err:"這裡沒有神殿"};if(!hasTag(tag))return {err:"你沒有這個傷"};
   if(how==="gold"){if(S.silver<PRICES.heal_tag&&!broken("money"))return {err:`錢不夠（${money(PRICES.heal_tag)}）`};if(!broken("money"))S.silver-=PRICES.heal_tag}
   else{S.owe.temple=(S.owe.temple||0)+1}
-  S.tags=S.tags.filter(t=>t!==tag);log(`神殿的祭司治好了〔${tag}〕。${how==="gold"?"":"你欠神殿一個人情。"}`,"story");useSlot(1);return {ok:true}}
+  S.tags=S.tags.filter(t=>t!==tag);log(`神殿的祭司${NPC_NAMES[(Object.keys(PLACES).indexOf(S.at)*5+3)%NPC_NAMES.length]}治好了〔${tag}〕。${how==="gold"?"":"你欠神殿一個人情。"}`,"story");useSlot(1);return {ok:true}}
 /* 委託板：接著還沒交的、交完 5 天內的同一件不再出現 */
 const boardOk=b=>!S.jobs.find(j=>j.base===b.id&&!j.done)&&!(S.jobDone&&S.jobDone[b.id]!=null&&S.day-S.jobDone[b.id]<5);
 function genBoard(){

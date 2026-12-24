@@ -16,7 +16,7 @@ function renderStatus(){
   const t=titleOf(S.bp),bad=S.tags.filter(x=>BAD_SHOW.includes(x));
   const left=Math.max(0,DAYS_TO_DEMON-S.day+1);
   $("status").innerHTML=`<div class="row"><span>第 <b>${S.day}</b> 天・${SLOTS[S.slot]}</span><span>${esc(PLACES[S.at].n)}</span><span class="note">魔王復活倒數 ${left} 天</span></div>
-  <div class="row"><span><b>${grade()}</b> 級 BP <b>${S.bp}</b>${t?`（${t}）`:""}</span><span>HP <b>${S.hp}</b>/${hpMax()}</span><span>MP <b>${inf()?"∞":S.mp}</b>/${inf()?"∞":mpMax()}</span><span>${broken("money")?"錢 ∞":money(S.silver)}</span><span>幸運 ${S.luck} 顆骰</span></div>
+  <div class="row"><span><b>${grade()}</b> 級 BP <b>${S.bp}</b>${t?`（${t}）`:""}</span><span>HP <b>${S.hp}</b>/${hpMax()}</span><span>MP <b>${inf()?"∞":S.mp}</b>/${inf()?"∞":mpMax()}</span><span>${broken("money")?"錢 ∞":money(S.silver)}</span><span>幸運 ${S.luck} 顆骰</span>${S.flags.keyOn?`<span>鑰匙 ${keysN()}／5</span>`:""}</div>
   <div class="note">${esc(S.job)}・${esc(S.gift?S.gift.n:"")}・${alignTag()}・榮譽 ${S.honor}${S.faction?`・${FACTIONS[S.faction].n}`:""}・隊伍 ${S.party.length?partyP().map(p=>esc(p.n)).join("、"):"一個人"}</div>
   ${bad.length?`<div class="note bad-t">${bad.map(x=>`〔${x}〕`).join("")}</div>`:""}`;
 }
