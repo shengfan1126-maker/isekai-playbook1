@@ -209,13 +209,13 @@ function sheetTeach(pid){
   $("sbody").querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>sAct(()=>teach(pid,b.dataset.o,"owe")));
 }
 function sheetTown(msg){
-  const pl=PLACES[S.at],dis=busyNow()?"disabled":"";let h=`<h3>${esc(pl.n)}</h3>${lockNote()}${sNote(msg)}<div class="note">你有 ${broken("money")?"∞":money(S.silver)}。</div>`;
+  const pl=PLACES[S.at],dis=busyNow()?"disabled":"";let h=`<h3>${esc(pl.n)}</h3>${lockNote()}${sNote(msg)}<div class="note">你有 ${broken("money")?"∞":money(S.silver)}。（1 金＝100 銀）</div>`;
   if(pl.shop)h+=`<div class="lbl">雜貨店</div>`+SHOP.map(it=>`<div class="rr"><span><b>${esc(it.n)}</b> ${money(it.p)}<br><small class="note">${esc(it.d)}</small></span><button data-buy="${it.k}">買</button></div>`).join("")+
     Object.keys(S.items).filter(k=>/的素材$/.test(k)).map(k=>`<div class="rr"><span>${esc(k)} ×${S.items[k]}</span><button data-sell="${esc(k)}">賣</button></div>`).join("");
   if(pl.temple){const bad=S.tags.filter(t=>BAD_SHOW.includes(t)&&t!=="疲累");
     h+=`<div class="lbl">神殿</div>`+(bad.length?bad.map(t=>`<div class="rr"><span>治〔${esc(t)}〕</span><span><button data-heal="${esc(t)}" ${dis}>${money(PRICES.heal_tag)}</button><button data-healo="${esc(t)}" ${dis}>欠神殿人情</button></span></div>`).join(""):`<div class="note">你身上沒有要治的傷。</div>`);}
   if(pl.board){genBoard();const mine=S.jobs.filter(j=>!j.done);
-    h+=`<div class="lbl">委託板（同時最多接 2 件）</div>`+S.board.map(b=>`<div class="rr"><span>${esc(b.t)}（${b.lv}）<br><small class="note">報酬 ${money(b.pay)}</small></span><button data-job2="${b.id}">接</button></div>`).join("")+
+    h+=`<div class="lbl">委託板（同時最多接 2 件）</div>`+S.board.map(b=>`<div class="rr"><span>${esc(b.t)}（${b.lv}）<br><small class="note">報酬 ${money(b.pay)}${b.kind==="kill"?`・去${Object.keys(PLACES).filter(k=>(PLACES[k].mons||[]).includes(b.what)).map(k=>PLACES[k].n).join("或")}打`:""}</small></span><button data-job2="${b.id}">接</button></div>`).join("")+
       (mine.length?`<div class="note">接了：${mine.map(j=>`${esc(j.t)}（${j.kind==="gather"?Math.min(j.n,S.items[j.what]||0):j.got}/${j.n}）`).join("；")}</div><button data-turn="1">交委託</button>`:"");}
   sheet(h,sheetTown);
   const B=$("sbody");
@@ -286,6 +286,7 @@ const TUTORIAL=[
  ["判定：付代價",`<p>沒有屬性、沒有骰子判成敗。程式先算你的優勢（技能對路、標籤、對手比你弱、隊友……最多 +2），算出「要付幾項代價」。</p><ul><li>一項＝MP 2 點、或一截 HP、或多花一個時段、或用掉一樣東西、或欠人情、或讓一個危機鐘走一格</li><li>付夠＝成功；多付 1 項＝大成功；不夠＝失敗</li></ul>`],
  ["事件和鐘",`<p>有事情在醞釀的時候，系統面板會出現「鐘」。⚠ 危機鐘滿了，壞事會發生；◇ 進度鐘滿了，機會會出現。只有跟你有關的鐘會走（你在那裡、那個人跟著你）。</p><p>鐘滿了就是事件，像奇遇一樣：擲幸運骰決定開頭是好是壞，然後你來選。</p>`],
  ["變強：只靠「第一次」",`<p>BP 只從「第一次」來：第一次打倒某等級的敵人、第一次完成某等級的委託、第一次跟某等級的人學到東西、第一次到某等級的地方、第一次過某等級的試煉。重複做不給。</p>`],
+ ["錢",`<p>錢分銀幣和金幣：<b>1 金＝100 銀</b>。旅館一晚 1 銀、藥水 5 銀、鐵劍 20 銀；贖人、買奴隸這種大事才用到金。</p>`],
  ["倒下",`<p>HP 歸零不會死：你會在營地或村子醒來，身上多一條〔重傷〕，要到神殿才治得好。</p>`],
  ["結局",`<p>隨時都能退休（系統面板）。其他結局（回家、管理員、魔王復活）還在做；結局簿看得到全部。</p>`]
 ];

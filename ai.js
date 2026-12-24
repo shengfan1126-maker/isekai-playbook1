@@ -10,12 +10,12 @@ function aiContext(){
   L.push(`技能：${S.skills.map(s=>s.n).join("、")||"無"}`);
   L.push(`背包：${Object.keys(S.items).join("、")||"無"}`);
   L.push(`這裡的人：${here().map(p=>p.n).join("、")||"沒有"}；隊伍：${partyP().map(p=>p.n).join("、")||"一個人"}`);
-  L.push(`可以去：${roads(S.at).map(r=>PLACES[r.to].n).join("、")}`);
+  L.push(`隔壁：${roads(S.at).map(r=>PLACES[r.to].n).join("、")}；所有地點：${Object.values(PLACES).map(p=>p.n).join("、")}`);
   return L.join("\n");
 }
 const PARSE_SYS=`你是文字冒險遊戲的「規則翻譯員」。把玩家的話翻成一個 JSON，交給程式判定。你不判定成敗、不給東西、不改數字、不寫故事。
 只輸出 JSON：{"act":"move|sleep|eat|rest|explore|hunt|talk|invite|teach|ff|work|retire|free","to":"地點名","who":"人名","way":"fight|talk|sneak|search|heal|craft|animal|magic|lead","lv":"F|E|D|C|B|A|S","say":"一句繁體中文重述玩家要做的事"}
-- 換地方＝move（to 只能填「可以去」裡的地點）；睡到明天＝sleep；吃飯＝eat；休息＝rest；四處看看、採集＝explore；找怪打＝hunt；
+- 換地方＝move（to 填地點名，遠的也可以，程式會自己找路）；睡到明天＝sleep；吃飯＝eat；休息＝rest；四處看看、採集＝explore；找怪打＝hunt；
   跟某人說話＝talk、找某人入隊＝invite、跟某人學技能＝teach（who 只能填「這裡的人」或隊伍裡的人）；過到有事＝ff；打工＝work；退休＝retire。
 - 其他想做的事（用技能、做奇怪的事、對付某個東西）＝free：way 填最接近的做法，lv 填這件事有多難（普通的事填你的等級，明顯很難就高一級）。
 - 名稱一律照清單原字，不要自創人名、地點、物品。`;
@@ -24,7 +24,7 @@ async function aiParse(text){
   const res=await callModel(msgs,800,r=>{const o=parseObjs(r.txt).find(x=>x&&x.act);if(!o)throw new Error("沒有照格式回 JSON");return o});
   const j=res.val,acts=["move","sleep","eat","rest","explore","hunt","talk","invite","teach","ff","work","retire","free"];
   const a={act:acts.includes(j.act)?j.act:"free",say:String(j.say||text).slice(0,40)};
-  if(a.act==="move"){const r=roads(S.at).find(x=>String(j.to||"").includes(PLACES[x.to].n)||PLACES[x.to].n.includes(String(j.to||"")));if(r)a.to=r.to;else a.act="free"}
+  if(a.act==="move"){const k=Object.keys(PLACES).find(x=>String(j.to||"").includes(PLACES[x].n)||(j.to&&PLACES[x].n.includes(String(j.to))));if(k)a.to=k;else a.act="free"}
   if(["talk","invite","teach"].includes(a.act)){const p=here().concat(partyP()).find(x=>String(j.who||"").includes(x.n));if(p)a.who=p.id;else a.act="free"}
   if(a.act==="free"){a.way=ACTS[j.way]?j.way:"search";a.lv=GRADES.includes(j.lv)?j.lv:grade()}
   return a;
