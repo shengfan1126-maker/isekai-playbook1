@@ -115,11 +115,11 @@ function renderSay(){
 async function sendSay(){
   const t=($("sayt").value||"").trim();if(!t||busy)return;
   const a=localParse(t);
-  if(a){if(a.act==="retire")return sheetPanel();return act(()=>doAct(a),t)}
+  if(a){if(a.act==="retire")return sheetPanel();if(a.act==="work"||a.act==="ff")return sheetFF();return act(()=>doAct(a),t)}
   if(!AI.on()){toast="聽不懂。沒有 AI 時只認簡單的話，其他用下面的按鈕。";return refresh()}
   busy=true;refresh();
   try{const r=await aiParse(t);busy=false;
-    if(r.act==="retire")return sheetPanel();
+    if(r.act==="retire")return sheetPanel();if(r.act==="work"||r.act==="ff")return sheetFF();
     act(()=>r.act==="free"?freeAct(r.way,r.say,r.lv):doAct(r),t);
   }catch(e){busy=false;toast="AI 沒回應："+(e.message||e);refresh()}
 }
@@ -171,8 +171,8 @@ function sheet(html,fn){sheetFn=fn||null;$("sbody").innerHTML=`<div class="sxtop
 function closeSheet(fromBack){$("sheet").classList.remove("on");if(fromBack!==true)dropHist();refresh()}
 /* 在彈出頁裡做事：做完關掉（會花時間、可能跳事件的）或重畫這一頁（買東西這類） */
 function sAct(fn,stay){toast="";narrFrom=S.logN||0;let r;try{r=fn()}catch(e){r={err:"程式出錯："+(e.message||e)};console.error(e)}
-  if(r&&r.err){toast=r.err;if(stay&&sheetFn)return sheetFn(r.err);return closeSheet()}
-  if(stay&&sheetFn&&!busyNow())return sheetFn();closeSheet();narrate()}
+  if(r&&r.err){toast=r.err;if(stay&&sheetFn){renderStatus();return sheetFn(r.err)}return closeSheet()}
+  if(stay&&sheetFn&&!busyNow()){save();renderStatus();return sheetFn()}closeSheet();narrate()}
 const sNote=msg=>msg?`<div class="toast">${esc(msg)}</div>`:"";
 const lockNote=()=>busyNow()?`<div class="note bad-t">先處理眼前的事（面板上的事件或判定）。</div>`:"";
 
@@ -249,14 +249,15 @@ function sheetSkills(msg){
   $("sbody").querySelectorAll("[data-i]").forEach(c=>c.onchange=()=>{const i=+c.dataset.i;integSel=c.checked?integSel.concat(i).slice(-3):integSel.filter(x=>x!==i);sheetSkills()});
   $("integ").onclick=()=>{const sel=integSel;integSel=[];sAct(()=>integrate(sel))};
 }
+function clockWhere(c){if(c.on&&c.on.t==="place")return PLACES[c.on.id].n;const p=c.who&&S.people[c.who];if(p)return S.party.includes(p.id)?"有空的時候":PLACES[p.at].n;return "那裡"}
 function sheetPanel(){
   const clocks=S.clocks.filter(c=>!c.done&&(c.fill>0||c.full));
   const nw=S.news.slice(-15).reverse();
   const fk=FIRST_KINDS.map(k=>`<tr><td>${k}</td>${GRADES.map(g=>`<td>${S.firsts[k+g]?"✔":"·"}</td>`).join("")}</tr>`).join("");
   sheet(`<h3>系統面板</h3>
-    <div class="note">${grade()} 級・BP ${S.bp}${titleOf(S.bp)?`・${titleOf(S.bp)}`:""}・陣營 ${alignTag()}・榮譽 ${S.honor}／100（50 是中立）</div>
+    <div class="note">${grade()} 級・BP ${S.bp}${titleOf(S.bp)?`・稱號「${titleOf(S.bp)}」（只看 BP，不看榮譽）`:""}・陣營 ${alignTag()}・榮譽 ${S.honor}／100（50 是中立）</div>
     <div class="bar"><i style="width:${S.honor}%"></i></div>
-    <div class="lbl">正在走的鐘</div><div class="note">⚠ 危機鐘、◇ 進度鐘。只有跟你有關的才會走（你在那裡、那個人在你身邊），每天睡醒擲骰往前走，你做的事也會推它。走滿＝事件，你到場就發生。</div>${clocks.length?clocks.map(c=>`<div class="note">${c.kind==="danger"?"⚠ ":"◇ "}${esc(EVENTS[c.ev].n)}${c.who&&S.people[c.who]?`（${esc(S.people[c.who].n)}）`:""}：${c.full?"滿了，等你到場":`${c.fill}/${c.seg}`}</div>`).join(""):`<div class="note">沒有。</div>`}
+    <div class="lbl">正在走的鐘</div><div class="note">⚠ 危機鐘、◇ 進度鐘。只有跟你有關的才會走（你在那裡、那個人在你身邊），每天睡醒擲骰往前走，你做的事也會推它。走滿＝事件，你到場就發生。</div>${clocks.length?clocks.map(c=>`<div class="note">${c.kind==="danger"?"⚠ ":"◇ "}${esc(EVENTS[c.ev].n)}${c.who&&S.people[c.who]?`（${esc(S.people[c.who].n)}）`:""}：${c.full?`滿了，等你到${clockWhere(c)}`:`${c.fill}/${c.seg}`}</div>`).join(""):`<div class="note">沒有。</div>`}
     <div class="lbl">廣播與傳聞</div>${nw.map(n=>`<div class="note">第${n.d}天〔${esc(n.kind)}〕${esc(n.t)}</div>`).join("")||`<div class="note">還沒有。</div>`}
     <div class="lbl">第一次（BP 只從這裡來）</div><table><tr><th></th>${GRADES.map(g=>`<th>${g}</th>`).join("")}</tr>${fk}</table>
     <div class="lbl">退休</div><div class="note">隨時都能退休。有 ${money(RETIRE_GOLD)} →「平凡的一生」，沒有 →「流浪在異世界」。</div>

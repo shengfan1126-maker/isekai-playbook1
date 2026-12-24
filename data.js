@@ -1,6 +1,6 @@
 /* isekai-playbook1｜data.js：校車篇的固定資料（職業、金手指、地點、魔物、事件卡、物價）。
    規則見 設計/06_校車篇框架.md、05_clock規則.md、07_結局.md。只放資料，不放邏輯。 */
-const APP_VER="0.3";
+const APP_VER="0.4";
 const VER="0.1";                    // 存檔格式
 const GRADES=["F","E","D","C","B","A","S"];
 const gi=g=>Math.max(0,GRADES.indexOf(g));
@@ -234,9 +234,9 @@ const EVENTS={
  road_meet:{n:"路上碰到的人",on:"thing",where:"荒野",kind:"prog",seg:3,rate:1,omen:"",
   fire:"路邊坐著一個旅人，背著很大的包袱，說他是走單幫的商人。",
   ver:{great:"他說你看起來是好人，送你一樣東西。",good:"他很健談。",normal:"他一直盯著你的錢袋。",bad:"他身後的草叢裡還有人。"},
-  ch:[{t:"跟他打聽消息",eff:{note:"他說：往東走兩天就是王都；山寨的人最近在抓落單的外地人。",item:"肉"}},
-      {t:"跟他買東西",cost:{gold:5},eff:{item:"露宿裝備",note:"你買了一套露宿裝備。"}},
-      {t:"搶他",fight:"強盜",eff:{honor:-10,law:-1,gold:20,note:"你搶了他的包袱。"}}]},
+  ch:[{t:"跟他打聽消息",eff:{note:"他說：往東走兩天就是王都；山寨的人最近在抓落單的外地人。",item:"肉",close:1}},
+      {t:"跟他買東西",cost:{gold:5},eff:{item:"露宿裝備",note:"你買了一套露宿裝備。",close:1}},
+      {t:"搶他",fight:"強盜",eff:{honor:-10,law:-1,gold:20,note:"你搶了他的包袱。",close:1}}]},
  rel_up:{n:"關係",on:"person",kind:"prog",seg:4,rate:0,omen:"",
   fire:"{p}好像想跟你說什麼。",
   ver:{great:"她說得很直接。",good:"他說得有點不好意思。",normal:"他說了一半。",bad:"他說完就後悔了。"},
