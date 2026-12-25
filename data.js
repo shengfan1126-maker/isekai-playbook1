@@ -1,6 +1,6 @@
 /* isekai-playbook1｜data.js：校車篇的固定資料（職業、金手指、地點、魔物、事件卡、物價）。
    規則見 設計/06_校車篇框架.md、05_clock規則.md、07_結局.md。只放資料，不放邏輯。 */
-const APP_VER="0.19";
+const APP_VER="0.20";
 const VER="0.1";                    // 存檔格式
 const GRADES=["F","E","D","C","B","A","S"];
 const gi=g=>Math.max(0,GRADES.indexOf(g));
@@ -54,7 +54,7 @@ const ALL_JOBS=[].concat(...Object.values(JOBS));
 /* 金手指（Michael 12-24 23:42～23:58 逐條定；來源：11-08 貼的 isekai 角色卡自選技能清單）
    一般的要像外掛：改變你「能做什麼」；破壞型＝拆掉代價（打什麼都贏），選之前跳警告。 */
 const GIFTS=[
- {k:"bag",n:"無限攜帶",d:"東西帶多少都行，放進去的東西不會壞。（沒有的人最多帶 20 樣）"},
+ {k:"bag",n:"無限攜帶",d:"東西帶多少都行，放進去的東西不會壞。（沒有的人最多帶 20 樣，同樣的東西算一樣）"},
  {k:"eye",n:"鑑定眼",d:"可以看到一切：每個人的標籤、想要、怕什麼、底線、心結。看穿對手的弱點，打架時 +2。"},
  {k:"tongue",n:"全語言",d:"什麼語言都懂，連野獸的都懂。怪物也能談判，談成了就不用打。"},
  {k:"far",n:"千里眼",d:"想看哪個目標在哪裡，就看得到：每個同學、末日之獸、五把鑰匙的位置。"},
@@ -72,7 +72,7 @@ const GIFTS=[
  {k:"omni",n:"全知全能",d:"開場就全知全能，可以直接前往任何一個結局（拿來測結局也行）。",broken:1}
 ];
 const BROKEN_WARN="遊戲會崩壞，這不是傳統 JRPG。確定要拿嗎？";
-const ITEM_CAP=20;   // 沒有「無限攜帶」的人最多帶 20 樣（Claude 定；v0.11 是 12，魔核一下就塞滿）
+const ITEM_CAP=20;   // 沒有「無限攜帶」的人最多帶 20 樣，同樣的疊在一起算一樣（Claude 定）
 
 /* ───── 名字（35 人；全部成年：大學校外旅行）
    Michael 12-24（經 Muse 21:01）：班上同學一律日文名字；世界 NPC 一律西幻奇幻名字（不用義大利語、不用中式）。
@@ -315,13 +315,13 @@ const EVENTS={
   ch:[{t:"幫他包紮，帶他走",judge:{act:"heal",lv:"F"},eff:{rescue:1,honor:5,bp:["人","F"],close:1,note:"他靠在你肩上，一跛一跛地跟著你。"}},
       {t:"拿走他身上的東西",eff:{honor:-8,law:-1,gold:15,item:"存糧",close:1,note:"你拿了東西就走。他在後面叫你的名字。"}},
       {t:"不管",eff:{close:1}}]},
- caravan:{n:"商隊委託",on:"place:village",kind:"prog",seg:4,rate:0,omen:"告示板上有人貼了新紙：商隊徵護衛。",
+ caravan:{dbl:1,n:"商隊委託",on:"place:village",kind:"prog",seg:4,rate:0,omen:"告示板上有人貼了新紙：商隊徵護衛。",
   fire:"一支商隊明天要出發去王都，路上聽說有強盜。隊長葛雷特在找護衛。",
   ver:{great:"隊長說報酬加倍。",good:"隊長很爽快。",normal:"隊長只肯付一半訂金。",bad:"出發前一晚，強盜已經在路上等了。"},
   ch:[{t:"當護衛",fight:"強盜",eff:{gold:40,honor:5,bp:["委託","E"],close:1,note:"商隊平安過了山口。"}},
       {t:"跟強盜裡應外合，劫商隊",eff:{gold:80,honor:-15,law:-2,tag:"強盜的交情",close:1,news:"往王都的商隊被劫了。",note:"你分到一份貨款。木堡的強盜記住了你。"}},
       {t:"不接",eff:{close:1}}]},
- old_sword:{n:"河邊的老劍客",on:"place:river",kind:"prog",seg:4,rate:0,omen:"河邊有人在練劍。",
+ old_sword:{retry:1,free:"great",n:"河邊的老劍客",on:"place:river",kind:"prog",seg:4,rate:0,omen:"河邊有人在練劍。",
   fire:"一個白頭髮的老人在河邊揮劍。他叫奧斯卡。他停下來，說你的站姿太難看了。",
   ver:{great:"他說你有天分，願意免費教你一招。",good:"他願意教，只要你付點東西。",normal:"他要你先幫他一件事。",bad:"他身上帶著新傷，脾氣很差。"},
   ch:[{t:"付學費，學一招",cost:{gold:30},eff:{learn:["一閃","戰鬥"],bp:["人","F"],close:1}},
@@ -332,7 +332,7 @@ const EVENTS={
   ver:{great:"整段都看懂了。",good:"看懂了一大半。",normal:"只看懂一點點。",bad:"看懂的同時，頭痛得像要裂開。"},
   ch:[{t:"記下來，試著用",eff:{learn:["古代咒文","魔法"],bp:["試煉","E"],tag:"看過石碑",close:1}},
       {t:"抄下來拿去賣",eff:{gold:30,close:1,note:"村裡的學者願意付錢。"}}]},
- board_help:{n:"村民求助",on:"place:village",kind:"prog",seg:4,rate:0,omen:"井邊有人在哭。",
+ board_help:{gift:"護身符",n:"村民求助",on:"place:village",kind:"prog",seg:4,rate:0,omen:"井邊有人在哭。",
   fire:"村裡一個孩子不見了。最後有人看到他往森林走。",
   ver:{great:"孩子的父親塞給你一個護身符。",good:"村長艾倫說找到會給報酬。",normal:"大家都只是看著。",bad:"天快黑了，森林裡有狼叫。"},
   ch:[{t:"去找人",judge:{act:"search",lv:"F"},eff:{honor:8,gold:10,bp:["委託","F"],close:1,note:"你在樹洞裡找到發抖的孩子。"}},
@@ -351,10 +351,10 @@ const EVENTS={
   ch:[{t:"拿食物交換，向牠學嗅覺",eff:{learn:["狼的嗅覺","找東西","動物"],item_out:"肉",close:1,note:"牠收下肉，教你怎麼用鼻子找東西。"}},
       {t:"答應幫牠把人趕走",eff:{honor:-3,tag:"狼的朋友",close:1}},
       {t:"拒絕",eff:{close:1,clock:{id:"camp_wild",add:2}}}]},
- trial:{n:"女神的試煉",on:"thing",kind:"prog",seg:8,rate:0,omen:"面板自己亮了一下。",
+ trial:{retry:1,back:6,n:"系統的試煉",on:"thing",kind:"prog",seg:8,rate:0,omen:"面板自己亮了一下。",
   fire:"面板上跳出一行字：「試煉之門已開。」",
   ver:{great:"門後是一片安靜的草原。",good:"門後有一個對手在等你。",normal:"門後很暗。",bad:"門一開就有東西撲出來。"},
-  ch:[{t:"進去",judge:{act:"fight",lv:"E"},eff:{bp:["試煉","E"],close:1,note:"你通過了。"}},
+  ch:[{t:"進去",judge:{act:"fight",lv:"@trial"},eff:{bp:["試煉","@trial"],close:1,note:"你通過了。"}},
       {t:"不進去",eff:{note:"面板暗了下去。之後還能再來。"}}]},
  grudge:{n:"隊友不滿",on:"party",kind:"danger",seg:4,rate:0,omen:"{p}吃飯時不說話了。",
   fire:"{p}把你拉到一邊，說他要走了。",
@@ -369,25 +369,25 @@ const EVENTS={
   ch:[{t:"幫他",eff:{rel:1,small:1,note:"你幫他把事情弄好了。他看你的眼神不一樣了。"}},
       {t:"幫，但要他欠你一次",eff:{owe:1,note:"他點點頭：「欠你一次。」"}},
       {t:"拒絕",eff:{note:"他說沒關係，走開了。"}}]},
- road_meet:{n:"路上碰到的人",on:"thing",where:"荒野",kind:"prog",seg:3,rate:1,omen:"",
+ road_meet:{gift:"治療藥水",n:"路上碰到的人",on:"thing",where:"荒野",kind:"prog",seg:3,rate:1,omen:"",
   fire:"路邊坐著一個旅人，背著很大的包袱，說他叫托瑪斯，是走單幫的商人。",
   ver:{great:"他說你看起來是好人，送你一樣東西。",good:"他很健談。",normal:"他一直盯著你的錢袋。",bad:"他身後的草叢裡還有人。"},
   ch:[{t:"跟他打聽消息",eff:{note:"他說：往東走兩天就是王都；強盜木堡的人最近在抓落單的外地人。",item:"肉",close:1}},
       {t:"跟他買東西",cost:{gold:5},eff:{item:"露宿裝備",note:"你買了一套露宿裝備。",close:1}},
       {t:"搶他",fight:"強盜",eff:{honor:-10,law:-1,gold:20,note:"你搶了他的包袱。",close:1}}]},
- qm_debt:{n:"老軍需官的帳",on:"person",kind:"prog",seg:2,rate:0,omen:"",
+ qm_debt:{gift:"治療藥水",n:"老軍需官的帳",on:"person",kind:"prog",seg:2,rate:0,omen:"",
   fire:"{p}把你叫到櫃台後面：「你是那群外地人？有件事，你替我跑一趟。」",
   ver:{great:"他先塞了一瓶藥水給你：「訂金。」",good:"他說話很乾脆。",normal:"他看了你很久才開口。",bad:"他說話的時候一直看門口，好像怕被人聽見。"},
   ch:[{t:"答應",eff:{note:"「去強盜木堡替我帶句話：老軍需官的帳，他們首領還欠三桶鹽。話帶到，我櫃台後面那把劍你拿走。」",clock:{id:"qm_deliver",add:0},close:1}},
       {t:"拒絕",eff:{note:"他擺擺手：「那就算了。」",close:1}}]},
- qm_deliver:{n:"帶話給強盜木堡",on:"place:bandit",kind:"prog",seg:1,rate:0,omen:"",
+ qm_deliver:{retry:1,n:"帶話給強盜木堡",on:"place:bandit",kind:"prog",seg:1,rate:0,omen:"",
   fire:"強盜木堡的木柵前，守門的強盜攔住了你。",
   ver:{great:"首領剛好在門口。",good:"守門的人還算講理。",normal:"守門的人上下打量你。",bad:"守門的人已經拔出刀了。"},
   ch:[{t:"說要找首領，帶老軍需官的話",judge:{act:"talk",lv:"E"},eff:{flag:"qm_done",bp:["委託","E"],close:1,note:"首領聽完大笑：「那老頭還記著那三桶鹽？跟他說，下個月還。」"}},
       {t:"算了，轉身走",eff:{close:1,note:"你沒把話帶到。"}}]},
  rel_up:{n:"關係",on:"person",kind:"prog",seg:4,rate:0,omen:"",
   fire:"{p}好像想跟你說什麼。",
-  ver:{great:"她說得很直接。",good:"他說得有點不好意思。",normal:"他說了一半。",bad:"他說完就後悔了。"},
+  ver:{great:"他說得很直接。",good:"他說得有點不好意思。",normal:"他說了一半。",bad:"他說完就後悔了。"},
   ch:[{t:"接受",eff:{relup:1}},{t:"保持距離",eff:{note:"你們還是老樣子。"}}]}
 };
 

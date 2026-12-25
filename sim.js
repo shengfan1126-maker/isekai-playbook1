@@ -18,7 +18,7 @@ function check(tag){
   if(S.mp<0||S.mp>run("mpMax()"))bad.push("mp "+S.mp);
   if(S.slot<0||S.slot>7)bad.push("slot "+S.slot);
   if(S.pending.length>10)bad.push("pending "+S.pending.length);
-  if(S.party.length>3)bad.push("party "+S.party.length);
+  if(S.party.filter(id=>!S.people[id].legend).length>3)bad.push("party "+S.party.length);
   if(S.silver<0)bad.push("silver "+S.silver);
   if(S.honor<0||S.honor>100)bad.push("honor");
   S.clocks.forEach(c=>{if(c.fill<0||c.fill>c.seg)bad.push("clock "+c.key)});

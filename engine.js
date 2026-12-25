@@ -20,9 +20,10 @@ const broken=k=>S.gift&&S.gift.k===k;
 const hasTag=t=>S.tags.includes(t);
 const canBeast=()=>hasTag("動物溝通")||broken("tongue");
 const inf=()=>broken("infmp");
-/* 背包：沒有「無限攜帶」最多 12 樣（Claude 定，v0.11） */
-const itemCount=()=>Object.values(S.items).reduce((a,b)=>a+b,0);
-function addItem(n,c){c=c||1;if(!broken("bag")&&itemCount()+c>ITEM_CAP){log(`背包滿了（最多 ${ITEM_CAP} 樣），${n}放不下。`,"sys");return false}S.items[n]=(S.items[n]||0)+c;return true}
+/* 背包：沒有「無限攜帶」最多 20 樣；同樣的東西疊在一起只算一樣（v0.20，Muse 10:00） */
+const itemCount=()=>Object.keys(S.items).length;
+const bagFull=n=>!broken("bag")&&!(S.items[n]>0)&&itemCount()>=ITEM_CAP;
+function addItem(n,c){c=c||1;if(bagFull(n)){log(`背包滿了（最多 ${ITEM_CAP} 樣），${n}放不下。`,"sys");return false}S.items[n]=(S.items[n]||0)+c;return true}
 
 /* ───── 紀錄、廣播 ───── */
 function log(t,who){S.logN=(S.logN||0)+1;S.log.push({n:S.logN,d:S.day,s:S.slot,t,who:who||"sys"});if(S.log.length>400)S.log.splice(0,S.log.length-400)}
@@ -77,7 +78,8 @@ const REL=["敵意","警戒","陌生","友好","信賴","夥伴","伴侶"];
 const REL_SEG={2:4,3:6,4:8,5:8};   // 陌生→友好 4、友好→信賴 6、信賴→夥伴 8、夥伴→伴侶 8（要先知道心結）
 function genClass(){
   const used=new Set();
-  const parts={};const nm=g=>{for(let i=0;i<300;i++){const a=pick(SURNAMES),b=pick(g==="女"?GIVEN_F:GIVEN_M);if(!used.has(a)&&!used.has(b)){used.add(a);used.add(b);parts[a+b]=[a,b];return a+b}}return "某某"};   // 姓、名都不重複
+  const parts={};const nm=g=>{for(let i=0;i<300;i++){const a=pick(SURNAMES),b=pick(g==="女"?GIVEN_F:GIVEN_M);if(!used.has(a)&&!used.has(b)){used.add(a);used.add(b);parts[a+b]=[a,b];return a+b}}
+    const a=SURNAMES.find(x=>!used.has(x))||pick(SURNAMES),b=pick(g==="女"?GIVEN_F:GIVEN_M);used.add(a);parts[a+b]=[a,b];return a+b};   // 同性別太多、名字用完了：姓不重複就好（v0.20）   // 姓、名都不重複
   for(let i=0;i<35;i++){
     const g=rng()<0.5?"女":"男", job=pick(ALL_JOBS).n;
     S.people["p"+i]=Object.assign({id:"p"+i,n:nm(g),g,job,bp:rint(3,8),at:"camp",rel:2,relFill:0,exp:null,alive:true,role:null},card());
@@ -161,7 +163,7 @@ function fortune(n){
 const VER_NAME={great:"大好",good:"好",normal:"普通",bad:"壞"};
 /* 接觸時補完（遠方的 clock 停住，見面時一次補算；走滿的變背景事件、了結） */
 function catchUp(filter){
-  S.clocks.filter(c=>!c.done&&filter(c)).forEach(c=>{
+  S.clocks.filter(c=>!c.done&&c.ev!=="ransom"&&filter(c)).forEach(c=>{      // 被抓的同學不會「在背景解決」：人還關著，去了就是要處理
     const weeks=Math.floor((S.day-c.touch)/7);if(weeks<1||!c.rate){c.touch=S.day;return}
     let add=0;for(let i=0;i<Math.min(weeks,4);i++)add+=fortune(c.rate).ticks;
     c.fill=Math.min(c.seg,c.fill+add);c.touch=S.day;
@@ -188,36 +190,40 @@ function maybeFire(){
   S.ev={key,id:c.ev,who:c.who,ver:f.res,dice:f.dice};S.stats.events++;
   const E=EVENTS[c.ev],who=c.who&&S.people[c.who];
   log(`【${E.n}】${fill(E.fires?pick(E.fires):E.fire,{p:who&&who.n})}${E.ver[f.res]?" "+fill(E.ver[f.res],{p:who&&who.n}):""}（幸運骰 ${f.dice.join("、")}：${VER_NAME[f.res]}）`,"story");
+  if(f.res==="great"&&E.gift&&addItem(E.gift))log(`拿到了：${E.gift}。`,"sys");
   return true;
 }
+/* 開頭寫「免費」的就真的免費（E.free＝哪一種開頭）；這一手要多少錢 */
+const evCost=ch=>ch.cost&&ch.cost.gold&&!broken("money")&&!(S.ev&&EVENTS[S.ev.id].free===S.ev.ver)?ch.cost.gold:0;
 function evChoices(){
   if(!S.ev)return[];const E=EVENTS[S.ev.id];
   return E.ch.map((ch,i)=>{let why="";
-    if(ch.cost&&ch.cost.gold&&S.silver<ch.cost.gold&&!broken("money"))why=`錢不夠（要 ${money(ch.cost.gold)}）`;
+    const cost=evCost(ch);if(S.silver<cost)why=`錢不夠（要 ${money(cost)}，你有 ${money(S.silver)}）`;
+    if(ch.eff&&ch.eff.item&&cost&&bagFull(ch.eff.item))why=why||"背包滿了";
     if(ch.eff&&ch.eff.item_out&&!(S.items[ch.eff.item_out]>0))why=`沒有${ch.eff.item_out}`;
     if(ch.req)why=why||reqWhy(ch.req);
-    return {i,t:ch.t,why,judge:!!(ch.judge||ch.fight)}});
+    return {i,t:ch.t+(ch.judge&&ch.judge.lv==="@trial"?`（${evLv("@trial")} 級的試煉）`:"")+(cost?`（${money(cost)}）`:ch.cost&&ch.cost.gold&&!broken("money")?"（這次免費）":""),why,judge:!!(ch.judge||ch.fight)}});
 }
 function chooseEv(i){
   if(!S.ev)return;const E=EVENTS[S.ev.id],ch=E.ch[i];if(!ch)return;
   const c=evChoices()[i];if(c.why)return {err:c.why};
-  if(ch.cost&&ch.cost.gold&&!broken("money")&&!ch.judge&&!ch.fight)S.silver-=ch.cost.gold;
+  if(!ch.judge&&!ch.fight)S.silver-=evCost(ch);
   log(`你選了：${ch.t}`,"you");
   if(ch.fight){startFight(ch.fight==="不良"?{person:S.ev.who||(personByRole("bully")||{}).id}:{mon:ch.fight},{ev:i});return {judge:true}}
-  if(ch.judge){const lv=bumpLv(ch.judge.lv,S.ev.ver);openDraft({act:ch.judge.act,lv,why:ch.t,ev:i});return {judge:true}}
+  if(ch.judge){const lv=bumpLv(evLv(ch.judge.lv),S.ev.ver);openDraft({act:ch.judge.act,lv,why:ch.t,ev:i});return {judge:true}}
   finishEv(i,"成功");return {ok:true};
 }
 const bumpLv=(lv,ver)=>ver==="bad"?GRADES[Math.min(6,gi(lv)+1)]:lv;
 function finishEv(i,res){
   const E=EVENTS[S.ev.id],ch=E.ch[i],eff=ch.eff||{},who=S.ev.who&&S.people[S.ev.who],ctx={p:who&&who.n};
   const c=S.clocks.find(x=>x.key===S.ev.key);
-  if(res==="失敗"){if(c){c.done=true;S.pending=S.pending.filter(k=>k!==c.key)}const lose=ch.lose;S.ev=null;
+  if(res==="失敗"){if(c){if(E.retry){c.fill=E.back||0;c.full=false;c.omened=false}else c.done=true;S.pending=S.pending.filter(k=>k!==c.key)}const lose=ch.lose;S.ev=null;
     if(lose){if(lose.note)log(lose.note,"story");if(lose.reopen)S.flags.reopen=lose.reopen;if(lose.end){endGame(lose.end);return}afterAct();return}
-    log("沒做到。事情照它自己的方向走了。","sys");afterAct();return}
-  if(ch.cost&&ch.cost.gold&&!broken("money")&&(ch.judge||ch.fight))S.silver=Math.max(0,S.silver-ch.cost.gold);
+    log(E.retry?"沒做到。之後還有機會再來。":"沒做到。事情照它自己的方向走了。","sys");afterAct();return}
+  if(ch.judge||ch.fight)S.silver=Math.max(0,S.silver-evCost(ch));
   applyEff(eff,{who,ctx,great:res==="大成功"||S.ev.ver==="great"});
-  if(c&&(eff.close||c.kind==="danger"||E.ch.length===1)){c.done=true}
-  if(c&&!c.done){c.fill=0;c.full=false;c.omened=false}      // 沒關掉的：重新累積，之後還能再來
+  if(c&&!eff.calm&&(eff.close||c.kind==="danger"||E.ch.length===1)){c.done=true}   // calm＝隊友留下了：不滿的鐘歸零，之後還會再走
+  if(c&&!c.done){c.fill=E.back||0;c.full=false;c.omened=false}      // 沒關掉的：重新累積，之後還能再來
   if(c)S.pending=S.pending.filter(k=>k!==c.key);
   const evId=S.ev.id;S.ev=null;
   if(eff.join===1){S.flags.pickFaction=1}
@@ -233,7 +239,7 @@ function applyEff(eff,o){
   if(eff.honor){const h0=S.honor;S.honor=Math.max(0,Math.min(100,S.honor+eff.honor));if(S.honor!==h0)log(`（榮譽 ${S.honor>h0?"+":""}${S.honor-h0} → ${S.honor}）`,"sys")}
   if(eff.law)S.law+=eff.law;
   if(eff.gold)S.silver+=eff.gold;
-  if(eff.bp)first(eff.bp[0],eff.bp[1]);
+  if(eff.bp)first(eff.bp[0],evLv(eff.bp[1]));
   if(eff.tag&&!hasTag(eff.tag))S.tags.push(eff.tag);
   if(eff.item)addItem(eff.item);
   if(eff.item_out&&S.items[eff.item_out]>0){S.items[eff.item_out]--;if(!S.items[eff.item_out])delete S.items[eff.item_out]}
@@ -254,7 +260,7 @@ function applyEff(eff,o){
   if(eff.free&&who){who.at=S.at;who.captive=false;news(eff.free===2?`${who.n}被搶回來了。`:`${who.n}被贖回來了。`)}
   if(eff.calm&&who){const c=clockByEv("grudge",who.id);if(c){c.fill=0;c.full=false;c.omened=false}}
   if(eff.leave&&who){S.party=S.party.filter(id=>id!==who.id);who.at=pick(["village","forest","camp"])}
-  if(o.great&&eff.gold)S.silver+=Math.round(eff.gold/2);
+  if(o.great&&eff.gold)S.silver+=Math.round(eff.gold*(S.ev&&EVENTS[S.ev.id].dbl&&S.ev.ver==="great"?1:0.5));   // dbl＝開頭說「報酬加倍」的就真的加倍
 }
 
 /* ───── BP：只從「第一次」來（五類 × 七級，每格只給一次） ───── */
@@ -326,13 +332,23 @@ function draftPlan(){const d=S.draft;return plan({...d.q,sk:d.sk})}
 function payOptions(){
   const p=draftPlan(),d=S.draft;
   const items=Object.keys(S.items).filter(k=>S.items[k]>0);
-  const owe=uniq(partyP().concat(here()).filter(x=>x.exp).map(x=>x.id));
+  const owe=uniq(partyP().concat(here()).filter(x=>x.exp&&!x.captive).map(x=>x.id));
   const clocks=S.clocks.filter(c=>!c.done&&!c.full&&c.kind==="danger"&&(clockActive(c)||(S.ev&&c.key===S.ev.key)));
-  return {hpMaxN:Math.max(0,Math.floor((S.hp-1)/p.unit)),mpMaxN:inf()?9:Math.floor(S.mp/2),items,owe,clocks,p};
+  const clk=clocks.find(c=>c.key===d.pay.clock);
+  return {clockMax:clk?Math.min(3,clk.seg-clk.fill):3,hpMaxN:Math.max(0,Math.floor((S.hp-1)/p.unit)),mpMaxN:inf()?9:Math.floor(S.mp/2),items,owe,clocks,p};
 }
 function paidCount(){const y=S.draft.pay;return y.hp+y.mp+y.slot+(y.item?1:0)+(y.owe?1:0)+(y.clock?y.clockN:0)}
+/* 自動付：先用 MP，再用 HP（留一半以上），再花時段，最後才動剩下的 HP。extra＝多付幾項（1＝大成功）。v0.20，Muse 10:00：每場都要連點三下 */
+function autoPay(extra){
+  if(!S.draft)return {err:"沒有要付的"};const o=payOptions(),y=S.draft.pay;Object.assign(y,{hp:0,mp:0,slot:0,item:null,owe:null,clock:null,clockN:0});
+  let left=o.p.need+(extra||0);const take=(k,n)=>{n=Math.max(0,Math.min(n,left));y[k]+=n;left-=n};
+  take("mp",o.mpMaxN);take("hp",Math.min(o.hpMaxN,Math.floor((S.hp-hpMax()/2)/o.p.unit)));take("slot",3);take("hp",o.hpMaxN-y.hp);
+  return left>0?{err:"MP、HP、時段全用上還是不夠，要再用東西、人情，或讓危機走"}:{ok:true};
+}
 function resolveDraft(){
   const d=S.draft,p=draftPlan(),y=d.pay;
+  if(y.item&&!(S.items[y.item]>0))y.item=null;       // 選了之後又把它賣掉、丟掉
+  if(y.clock)y.clockN=Math.min(y.clockN,payOptions().clockMax);
   let paid=paidCount(),res=paid>=p.need+1?"大成功":paid>=p.need?"成功":"失敗";
   if(d.stop&&broken("stop")){res="大成功";log("〔時間停止〕世界停住了。你慢慢地把事情做完。","sys")}
   if(d.sk!=null&&S.skills[d.sk])S.skills[d.sk].used=(S.skills[d.sk].used||0)+1;
@@ -381,9 +397,9 @@ function afterFightJudge(res){
   const src=f.src;S.fight=null;
   if(src&&src.ev!=null&&S.ev)finishEv(src.ev,res);else if(src&&src.opening)afterAct();else useSlot(1);
 }
-function lootOpts(mon,lv){const m=MONS[mon];
-  return [{k:"mat",n:`${mon.replace("群","")}的素材`,d:`可以賣 ${money(COIN_DROP[gi(lv)])}`},
-          {k:"core",n:`${mon.replace("群","")}的魔核`,d:broken("devour")?`吸收一次學會【${m.core[0]}】（${lv}）`:`跟武器一起拿給鐵匠，做成 ${lv} 級的魔法武器`},
+function lootOpts(mon,lv){const m=MONS[mon],hi=lv!==m.lv?`（${lv}）`:"";     // 精英、變強的：名字後面寫等級，不跟普通的混在一起（v0.20：之前後拿的會蓋掉先拿的等級）
+  return [{k:"mat",n:`${mon.replace("群","")}的素材${hi}`,d:`可以賣 ${money(COIN_DROP[gi(lv)])}`},
+          {k:"core",n:`${mon.replace("群","")}的魔核${hi}`,d:broken("devour")?`吸收一次學會【${m.core[0]}】（${lv}）`:`跟武器一起拿給鐵匠，做成 ${lv} 級的魔法武器`},
           {k:"meat",n:"肉",d:"可以交換、送人"}];}
 function takeLoot(i){
   const L=S.loot;if(!L)return;const o=L.opts[i];if(!o)return;
@@ -399,9 +415,9 @@ function absorb(item){const c=(S.cores||{})[item];if(!c||!(S.items[item]>0))retu
 function knockedOut(by){   // Claude 定（v0.1）：HP 歸零＝倒下，不是死；醒來在營地或村子，多一條「重傷」
   partyP().forEach(p=>{log(fill(`你倒下的時候，{p}${personaOf(p).stress}。`,{p:p.n}),"story");darken(p,1)});
   S.fight=null;S.draft=null;S.hp=1;if(!hasTag("重傷"))S.tags.push("重傷");
-  const to=S.visited.village?"village":"camp";S.at=to;S.party.forEach(id=>S.people[id].at=to);
-  if(!S.flags.metGoddess){S.flags.metGoddess=1;log(`你被${by}打倒了。……你死了。`,"story");S.tags=S.tags.filter(t=>t!=="重傷");S.hp=Math.ceil(hpMax()/2);S.at=S.at;forceEvent("goddess_first");
+  if(!S.flags.metGoddess){S.flags.metGoddess=1;log(`你被${by}打倒了。……你死了。`,"story");S.tags=S.tags.filter(t=>t!=="重傷");S.hp=Math.ceil(hpMax()/2);forceEvent("goddess_first");
     if(S.ev){const c=S.clocks.find(x=>x.key===S.ev.key);if(c)c.done=true;S.pending=S.pending.filter(k=>k!==S.ev.key);S.ev=null}afterAct();return}
+  const to=S.visited.village?"village":"camp";S.at=to;S.party.forEach(id=>S.people[id].at=to);
   log(`你被${by}打倒了。醒來的時候，人在${PLACES[to].n}。身上多了〔重傷〕（要神殿或治療職業才能治）。`,"story");
   if(S.ev){const c=S.clocks.find(x=>x.key===S.ev.key);if(c)c.done=true;S.pending=S.pending.filter(k=>k!==S.ev.key);S.ev=null}
   nextDay(true);afterAct();
@@ -420,6 +436,9 @@ function sleepNow(){
   else{good=false;txt="你在野地裡睡，石頭頂著背，一直醒來。"}
   log(txt,"story");nextDay(true,good);
 }
+/* 系統的試煉：E～A 每一級一次，你到了那一級、前一級過了才會再亮（v0.20：之前只有 E 級，BP 全拿滿也只有 69，永遠到不了 S 級）。S 級是大神殿的那一個 */
+const trialLv=()=>{const g=["E","D","C","B","A"].find(x=>!S.firsts["試煉"+x]);return g&&(g==="E"||gi(g)<=gi(grade()))?g:""};
+const evLv=lv=>lv==="@trial"?trialLv()||"E":lv;
 function nextDay(slept,good){
   // 一天結束：有互動的 clock 擲運氣骰往前走
   S.clocks.filter(c=>!c.done&&!c.full&&c.rate>0&&clockActive(c)).forEach(c=>tick(c,fortune(c.rate).ticks));
@@ -430,12 +449,12 @@ function nextDay(slept,good){
   S.board=[];
   // 全班分裂是必須的（Claude 定：第 3 天結束還沒分，就在背景分）
   if(!S.split&&S.day>=4)doSplit(false,true);
-  if(S.day>=4&&!clockByEv("trial")&&!S.firsts.試煉E)addClock("trial");
+  if(S.day>=4&&trialLv()&&!clockByEv("trial")){const c=addClock("trial");if(c&&c.done)Object.assign(c,{done:false,full:false,omened:false,fill:0})}
   // 黑化鐘：被關著的每兩天走一格；分裂之後每 7 天，狠的派系一半機會、其他一成機會走一格（世界自己在走，最多到 5）
   classmates().forEach(p=>{if(!p.alive)return;if(p.captive&&S.day%2===0)darken(p,1);
     if(S.split&&S.day%7===0&&(p.dark||0)<5&&!S.party.includes(p.id)&&rng()<(["獵殺","盜賊團","打架"].includes(p.lean)?0.5:0.1))darken(p,1)});   // 世界自己走最多到 5；6 格以上要有事（被關、被背叛、事件）
   storyDay();storyDeaths();
-  if(S.day>DAYS_TO_DEMON&&!S.ended){S.flags.demon=1}
+  if(S.day>=DAYS_TO_DEMON&&!S.ended){S.flags.demon=1}
   refillQueue();
 }
 
@@ -479,10 +498,10 @@ const roads=a=>ROADS.filter(r=>r[0]===a||r[1]===a).map(r=>({to:r[0]===a?r[1]:r[0
 function move(to){
   const r=roads(S.at).find(x=>x.to===to);if(!r)return {err:"從這裡過不去"};
   S.stats.menu++;
-  if(r.n>=8){const d0=S.day,from=PLACES[S.at].n,kit=S.items["露宿裝備"]>0;for(let i=0;i<Math.floor(r.n/8);i++){nextDay(true,S.items["露宿裝備"]>0);if(S.ended)return {ok:true}}log(`你從${from}出發，第 ${d0} 天走到第 ${S.day} 天，路上睡了 ${S.day-d0} 晚${kit?"，露宿裝備派上了用場":"。沒有露宿裝備，睡得很差"}。`,"story")}
+  if(r.n>=8){const d0=S.day,from=PLACES[S.at].n,kit=S.items["露宿裝備"]>0;for(let i=0;i<Math.floor(r.n/8);i++){nextDay(true,S.items["露宿裝備"]>0);if(S.ended)return {ok:true};if(S.flags.demon)break}log(`你從${from}出發，第 ${d0} 天走到第 ${S.day} 天，路上睡了 ${S.day-d0} 晚${kit?"，露宿裝備派上了用場":"。沒有露宿裝備，睡得很差"}。`,"story")}
   S.at=to;S.party.forEach(id=>S.people[id].at=to);
   log(`你走到了${PLACES[to].n}${r.n>1&&r.n<8?`（花了 ${r.n} 個時段）`:""}。${PLACES[to].d}`,"story");
-  if(!S.visited[to]){S.visited[to]=1;if(["荒野","木堡","角"].includes(PLACES[to].kind))first("探索",PLACES[to].lv)}   // v0.9：走進城鎮不算探索
+  S.visited[to]=1;if(["荒野","木堡","角"].includes(PLACES[to].kind))first("探索",PLACES[to].lv);   // v0.9：走進城鎮不算探索
   catchUp(c=>(c.on.t==="place"&&c.on.id===to)||(c.on.t==="person"&&S.people[c.on.id]&&S.people[c.on.id].at===to));
   arrive(to);
   if(r.n>=8&&rng()<0.4){log("走到最後一段路，你發現有東西一路跟著你。","story");startFight({mon:pick(["野狼群","強盜","哥布林群"])});return {fight:true}}
@@ -516,7 +535,7 @@ function explore(){
   if(ptc){const E=EVENTS[ptc.ev];tick(ptc,2);log(ptc.full?`你在${pl.n}找到了：${E.n}。`:`你在${pl.n}四處看看。${E.omen||"好像有什麼事。"}（${E.n} ${ptc.fill}/${ptc.seg}）`,"story");useSlot(1);return {ok:true}}
   const finds0=S.at==="river"?"藥草":S.at==="forest"||S.at==="deep"?"木材":"石頭";
   const gatherJob=S.jobs.some(j=>!j.done&&j.kind==="gather"&&j.what===finds0);   // v0.17：接了採集委託，探索多半撿得到（Muse 08:32：委託靠運氣卡住）
-  if(pl.mons&&rng()<(gatherJob?0.2:0.5)){const want=pl.mons.filter(m=>S.jobs.some(j=>!j.done&&j.kind==="kill"&&j.what===m));startFight({mon:want.length&&rng()<0.7?pick(want):pick(pl.mons)});return {fight:true}}
+  if(pl.mons&&rng()<(gatherJob?0.2:0.5)){const want=pl.mons.filter(m=>jobWant(m));startFight({mon:want.length&&rng()<0.7?pick(want):pick(pl.mons)});return {fight:true}}
   if(["村","城"].includes(pl.kind)){const np=here().find(p=>p.npc&&!p.met);
     if(np){log(fill(`你在${pl.n}逛了一圈。${np.job}{p}好像有話想說。（「人」裡找他說話）`,{p:np.n}),"story");useSlot(1);return {ok:true}}
     const kh=keyHintAt(S.at);if(kh&&rng()<0.5){log(`你在${pl.n}逛了一圈。${kh}`,"story");useSlot(1);return {ok:true}}
@@ -525,10 +544,12 @@ function explore(){
   const finds=S.at==="river"?"藥草":S.at==="forest"||S.at==="deep"?"木材":"石頭";
   if(!addItem(finds)){useSlot(1);return {ok:true}}log(`你在${pl.n}四處看看，撿到一份${finds}。`,"story");boardProgress("gather",finds);useSlot(1);return {ok:true};
 }
+/* 接了討伐、還沒打夠的：在牠會出沒的地方按「打怪」一定找得到（v0.20，Muse 10:00：之前只有六成） */
+const jobWant=m=>S.jobs.some(j=>!j.done&&j.kind==="kill"&&j.what===m&&j.got<j.n);
 function hunt(){
   const pl=PLACES[S.at];if(!pl.mons)return {err:"這裡沒有可以打的東西"};
-  S.stats.menu++;const want=pl.mons.filter(m=>S.jobs.some(j=>!j.done&&j.kind==="kill"&&j.what===m));
-  startFight({mon:want.length&&rng()<0.6?pick(want):pick(pl.mons)});return {fight:true};
+  S.stats.menu++;const want=pl.mons.filter(m=>jobWant(m));
+  startFight({mon:want.length?pick(want):pick(pl.mons)});return {fight:true};
 }
 /* 話從卡長出來（Michael 12-24 19:39）：態度一句、想要一句、舊帳或身上的鐘一句 */
 function talkLines(p,firstTime){
@@ -574,15 +595,16 @@ function eatWith(id){if(!["早飯","晚飯"].includes(SLOTS[S.slot]))return {err
 function invite(id){
   const p=S.people[id];if(!p||p.at!==S.at)return {err:"人不在"};
   if(S.party.filter(id=>!S.people[id].legend).length>=3)return {err:"隊伍最多 3 個人"};
-  if(p.world)return {err:`${p.n}走不開，他還有店要顧`};
+  if(p.captive)return {err:`${p.n}被關著`};
+  if(p.world)return {err:`${p.n}走不開`};
   if(p.rel<4)return {err:`${p.n}對你還只是「${REL[p.rel]}」，要到「信賴」才會答應`};
   const B=BOTTOMS.find(b=>b.t===p.bottom);if(B&&B.chk==="badname"&&S.honor<35)return {err:fill(`{p}搖頭：他${p.bottom}。（你的榮譽 ${S.honor}）`,{p:p.n})};
-  S.party.push(id);expand(p);addClock("grudge",{who:id});log(`${p.n}加入了你的隊伍。`,"sys");useSlot(1);return {ok:true};
+  S.party.push(id);expand(p);const gc=addClock("grudge",{who:id});if(gc&&gc.done)Object.assign(gc,{done:false,full:false,omened:false,fill:0});log(`${p.n}加入了你的隊伍。`,"sys");useSlot(1);return {ok:true};
 }
-function dismiss(id){S.party=S.party.filter(x=>x!==id);const p=S.people[id];darken(p,1);if(p)log(`${p.n}離開了隊伍，留在${PLACES[S.at].n}。`,"sys");return {ok:true}}
+function dismiss(id){if(S.people[id]&&S.people[id].legend)return {err:"他是你召喚來的，不會離開"};S.party=S.party.filter(x=>x!==id);const p=S.people[id];darken(p,1);if(p)log(`${p.n}離開了隊伍，留在${PLACES[S.at].n}。`,"sys");return {ok:true}}
 function teachList(){
   // v0.17：付學費一定學得到（Michael：付學費一定可以學到技能），陌生以上就行；欠人情要友好
-  return here().concat(partyP()).filter(p=>p.exp&&(p.rel>=2||broken("copy"))).flatMap(p=>p.exp.skills.filter(s=>!S.taught[p.id+s.n]&&!S.skills.find(x=>x.n===s.n)).map(s=>({p,s})));
+  return here().concat(partyP()).filter(p=>p.exp&&!p.captive&&(p.rel>=2||broken("copy"))).flatMap(p=>p.exp.skills.filter(s=>!S.taught[p.id+s.n]&&!S.skills.find(x=>x.n===s.n)).map(s=>({p,s})));
 }
 /* 學費照「學到的等級」算：老師再強，學到的也不會超過你的技能上限 */
 const teachPrice=s=>TEACH_BY_LV[Math.min(gi(s.lv),gi(skCap()))];
@@ -597,9 +619,12 @@ function teach(pid,skn,how){   // 去學：付學費一定學到（學費＝老�
 function rest(){S.stats.menu++;const h=Math.ceil(hpMax()/4);S.hp=Math.min(hpMax(),S.hp+h);const tired=hasTag("疲累");S.tags=S.tags.filter(t=>t!=="疲累");log(`你休息了一會兒（HP +${h}${tired?"，〔疲累〕消了":""}）。`,"sys");useSlot(1);return {ok:true}}
 
 /* 村子：旅館、店、神殿、委託板 */
-function buy(k){const it=SHOP.find(x=>x.k===k);const pl=PLACES[S.at];if(!it||!pl.shop)return {err:"這裡沒有店"};if(it.only&&it.only!==S.at)return {err:"這裡不賣"};if(it.k==="house"&&S.flags.house)return {err:"你已經有房子了"};
+/* 已經有一樣好的：不讓你白花錢（v0.20：之前買鐵劍會把更好的武器換掉） */
+const ownWhy=it=>it.gear&&S.gear.w&&gi(S.gear.w)>=gi(it.gear)?`你的武器（${S.gear.w} 級）不比它差`:it.armor&&S.gear.a?"你已經穿著皮甲":it.k==="house"&&S.flags.house?"你已經有房子了":"";
+function buy(k){const it=SHOP.find(x=>x.k===k);const pl=PLACES[S.at];if(!it||!pl.shop)return {err:"這裡沒有店"};if(it.only&&it.only!==S.at)return {err:"這裡不賣"};
   if(S.silver<it.p&&!broken("money"))return {err:`錢不夠，沒買成：${it.n}要 ${money(it.p)}，你有 ${money(S.silver)}`};
-  if(!it.gear&&!it.armor&&it.k!=="house"&&!broken("bag")&&itemCount()>=ITEM_CAP)return {err:`背包滿了（最多 ${ITEM_CAP} 樣），沒買成`};if(!broken("money"))S.silver-=it.p;
+  const own=ownWhy(it);if(own)return {err:own};
+  if(!it.gear&&!it.armor&&it.k!=="house"&&bagFull(it.n))return {err:`背包滿了（最多 ${ITEM_CAP} 樣），沒買成`};if(!broken("money"))S.silver-=it.p;
   if(it.gear)S.gear.w=it.gear;else if(it.armor)S.gear.a=1;else if(it.k==="house")S.flags.house=1;else addItem(it.n);
   log(`買了${it.n}（${money(it.p)}）。`,"sys");return {ok:true,msg:`買了${it.n}（−${money(it.p)}）`}}
 function drink(){if(!(S.items["治療藥水"]>0))return {err:"沒有藥水"};S.items["治療藥水"]--;if(!S.items["治療藥水"])delete S.items["治療藥水"];S.hp=Math.min(hpMax(),S.hp+Math.ceil(hpMax()/2));log("喝了治療藥水。","sys");return {ok:true}}
@@ -608,7 +633,7 @@ function itemPrice(item){
   const it=SHOP.find(x=>x.n===item);if(it)return Math.max(1,Math.floor(it.p/2));
   const c=(S.cores||{})[item];if(c)return COIN_DROP[gi(c.lv)]*2;
   const r=/^([FEDCBAS]) 級的稀有素材$/.exec(item);if(r)return COIN_DROP[gi(r[1])]*5;
-  const m=/(.+)的素材$/.exec(item);if(m){const mon=Object.keys(MONS).find(k=>k.replace("群","")===m[1]);return COIN_DROP[gi(mon?MONS[mon].lv:"F")]}
+  const m=/(.+)的素材(?:（([FEDCBAS])）)?$/.exec(item);if(m){if(m[2])return COIN_DROP[gi(m[2])];const mon=Object.keys(MONS).find(k=>k.replace("群","")===m[1]);return COIN_DROP[gi(mon?MONS[mon].lv:"F")]}
   return 1;
 }
 function sell(item){if(!PLACES[S.at].shop)return {err:"這裡沒有店"};if(!(S.items[item]>0))return {err:"沒有這個東西"};const p=itemPrice(item);
@@ -634,7 +659,8 @@ function genBoard(){
 }
 function takeJob(id){const b=S.board.find(x=>x.id===id);if(!b)return {err:"沒有這件"};if(S.jobs.filter(j=>!j.done).length>=2)return {err:"同時最多接 2 件"};
   S.jobs.push({...b,base:b.id,id:b.id+S.day,got:b.kind==="gather"?(S.items[b.what]||0):0,done:false});S.board=S.board.filter(x=>x.id!==id);log(`接了委託：${b.t}。`,"sys");return {ok:true}}
-function boardProgress(kind,what){S.jobs.filter(j=>!j.done&&j.kind===kind&&(j.what===what)).forEach(j=>{j.got=kind==="gather"?(S.items[what]||0):j.got+1})}
+function boardProgress(kind,what){S.jobs.filter(j=>!j.done&&j.kind===kind&&(j.what===what)).forEach(j=>{if(kind==="kill"&&j.got>=j.n)return;j.got=kind==="gather"?(S.items[what]||0):j.got+1;
+  log(`〔委託〕${j.t}：${Math.min(j.got,j.n)}/${j.n}${j.got>=j.n?"，做完了，回有委託板的地方交":""}。`,"sys")})}
 function turnIn(){const pl=PLACES[S.at];if(!pl.board)return {err:"這裡沒有委託板"};let n=0;
   S.jobs.filter(j=>!j.done).forEach(j=>{const ok=j.kind==="gather"?(S.items[j.what]||0)>=j.n:j.got>=j.n;if(!ok)return;
     if(j.kind==="gather"){S.items[j.what]-=j.n;if(!S.items[j.what])delete S.items[j.what]}
@@ -645,7 +671,7 @@ function turnIn(){const pl=PLACES[S.at];if(!pl.board)return {err:"這裡沒有�
 function fastForward(kind){
   S.stats.ff++;const start=S.day;let guard=0;
   if(kind==="work"){if(!PLACES[S.at].inn)return {err:"要在有旅館的地方才能打工"};
-    for(let i=0;i<7;i++){S.silver+=3;sleepNow();if(S.ended||S.pending.some(k=>{const c=S.clocks.find(x=>x.key===k);return c&&eventReady(c)}))break}
+    for(let i=0;i<7;i++){S.silver+=3;sleepNow();if(S.ended||S.flags.demon||S.pending.some(k=>{const c=S.clocks.find(x=>x.key===k);return c&&eventReady(c)}))break}
     log(`你打了 ${S.day-start} 天工（每天 3 銀，住旅館 1 銀）。`,"sys");afterAct();return {ok:true}}
   // 過到有事：一直過日子，直到有事件、有新的傳聞，或 30 天
   const seen=S.news.length;
@@ -672,12 +698,15 @@ function afterAct(){
 function alignTag(){const ge=S.honor>=65?"善良":S.honor<=35?"邪惡":"中立",lc=S.law>=2?"守序":S.law<=-2?"混亂":"中立";return ge===lc?"絕對中立":lc+ge}
 
 /* ───── 打字：程式先認，認不出來才給 AI ───── */
-const PLACE_ALIAS={deep:["深林"],camp:["營地","大巴"],forest:["黑松","森林"],river:["銀溪","河"],village:["邊境村","村"],ruin:["遺跡","石碑"],bandit:["強盜木堡","木堡","強盜窩"],capital:["王都"]};
-const S2T={吗:"嗎",说:"說",话:"話",聊:"聊",学:"學",战:"戰",斗:"鬥",猎:"獵",觉:"覺",睡:"睡",饭:"飯",饱:"飽",队:"隊",请:"請",邀:"邀",门:"門",开:"開",遗迹:"遺跡",遗:"遺",迹:"跡",边:"邊",村:"村",营:"營",地:"地",森:"森",林:"林",河:"河",们:"們",这:"這",里:"裡",过:"過",天:"天",钱:"錢",卖:"賣",买:"買",药:"藥",治:"治",疗:"療",退:"退",休:"休",寻:"尋",找:"找",东:"東",西:"西",探:"探",索:"索",采:"採",集:"集",打:"打",怪:"怪",跟:"跟",去:"去",到:"到",吃:"吃",点:"點",时:"時",间:"間",快:"快",进:"進",王:"王",都:"都",寨:"寨",深:"深"};
+const PLACE_ALIAS={port:["灰帆港","港"],reef:["霧礁海岸","霧礁","海岸"],cape:["世界盡頭的海岬","海岬"],fort:["霜牆要塞","要塞"],tundra:["凍原"],glacier:["冰川"],gravev:["守墓村"],battlefield:["古戰場","戰場"],stones:["死亡石陣","石陣"],
+ minetown:["黑岩礦鎮","礦鎮"],ash:["灰燼荒地","荒地"],volcano:["火山中央","火山"],rainv:["雨牧村"],highland:["雷鳴高原","高原"],cloud:["閃電之雲","雷雲"],deep:["深林"],camp:["營地","大巴"],forest:["黑松","森林"],river:["銀溪","河"],village:["邊境村","村"],ruin:["遺跡","石碑"],bandit:["強盜木堡","木堡","強盜窩"],capital:["王都"]};
+const S2T={吗:"嗎",说:"說",话:"話",聊:"聊",学:"學",战:"戰",斗:"鬥",猎:"獵",觉:"覺",睡:"睡",饭:"飯",饱:"飽",队:"隊",请:"請",邀:"邀",门:"門",开:"開",遗迹:"遺跡",遗:"遺",迹:"跡",边:"邊",村:"村",营:"營",地:"地",森:"森",林:"林",河:"河",们:"們",这:"這",里:"裡",过:"過",天:"天",钱:"錢",卖:"賣",买:"買",药:"藥",治:"治",疗:"療",退:"退",休:"休",寻:"尋",找:"找",东:"東",西:"西",探:"探",索:"索",采:"採",集:"集",打:"打",怪:"怪",跟:"跟",去:"去",到:"到",吃:"吃",点:"點",时:"時",间:"間",快:"快",进:"進",王:"王",都:"都",寨:"寨",深:"深",
+ 雾:"霧",礁:"礁",尽:"盡",头:"頭",霜:"霜",墙:"牆",冻:"凍",战:"戰",场:"場",阵:"陣",矿:"礦",镇:"鎮",烬:"燼",灰:"灰",鸣:"鳴",闪:"閃",电:"電",云:"雲",狩:"狩",调:"調",
+ 铃:"鈴",桥:"橋",渡:"渡",冈:"岡",长:"長",后:"後",远:"遠",齐:"齊",斋:"齋",優:"優",优:"優",飒:"颯",阳:"陽",凑:"湊",诚:"誠",辉:"輝",莲:"蓮",樱:"櫻",叶:"葉",绫:"綾",绪:"緒",实:"實",纱:"紗",爱:"愛",结:"結",启:"啟",织:"織",凉:"涼",达:"達",枫:"楓",遥:"遙",丽:"麗",罗:"羅",兰:"蘭",艾:"艾",伦:"倫",贝:"貝",温:"溫",奥:"奧",玛:"瑪",欧:"歐",盖:"蓋",尔:"爾",伊:"伊"};
 const toTrad=t=>[...String(t||"")].map(c=>S2T[c]||c).join("");
 function localParse(text){
   const t=toTrad(text).trim();if(!t)return null;
-  const placeHit=Object.keys(PLACE_ALIAS).find(k=>PLACE_ALIAS[k].some(a=>t.includes(a)));
+  const placeHit=(Object.keys(PLACE_ALIAS).flatMap(k=>PLACE_ALIAS[k].filter(a=>t.includes(a)).map(a=>[k,a.length])).sort((a,b)=>b[1]-a[1])[0]||[])[0];   // 對到最長的名字：「守墓村」不會變成「村」
   if(/^(去|到|走去|前往|回)/.test(t)&&placeHit)return {act:"move",to:placeHit};
   if(/睡/.test(t))return {act:"sleep"};
   if(/吃/.test(t))return {act:"eat"};
@@ -685,7 +714,7 @@ function localParse(text){
   if(/過到有事|快進|跳過/.test(t))return {act:"ff"};
   if(/打工/.test(t))return {act:"work"};
   if(/休息/.test(t))return {act:"rest"};
-  const p=Object.values(S.people).find(x=>x.alive&&t.includes(x.n));
+  const p=Object.values(S.people).find(x=>x.alive&&t.includes(toTrad(x.n)));   // 名字也轉一次：「優斗」的斗會被轉成鬥
   if(p&&/學/.test(t))return {act:"teach",who:p.id};
   if(p&&/隊|一起|跟我走/.test(t))return {act:"invite",who:p.id};
   if(p)return {act:"talk",who:p.id};
@@ -700,7 +729,7 @@ function doAct(a){
     case"move":return travelTo(a.to);case"sleep":sleepNow();afterAct();return {ok:true};case"eat":return eatWith(a.who);
     case"retire":return retire();case"ff":return fastForward("ff");case"work":return fastForward("work");case"rest":return rest();
     case"talk":return talkTo(a.who);case"invite":return invite(a.who);case"hunt":return hunt();case"explore":return explore();
-    case"teach":{const l=teachList().find(x=>x.p.id===a.who);return l?teach(a.who,l.s.n,"owe"):{err:"他現在還不肯教你（要「友好」以上，而且他會你不會的）"}}
+    case"teach":{const l=teachList().find(x=>x.p.id===a.who);return l?teach(a.who,l.s.n,S.silver>=teachPrice(l.s)||broken("money")?"gold":"owe"):{err:"沒有可以跟他學的（要先跟他說過話、他在這裡、而且他會你不會的）"}}
   }
   return {err:"聽不懂"};
 }

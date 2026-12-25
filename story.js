@@ -27,28 +27,33 @@ Object.assign(EVENTS,{
   fire:"海岬最外面的岩石上嵌著一把發光的鑰匙，浪一直打上來。",
   ver:{great:"剛好退潮。",good:"浪不算大。",normal:"浪很大，岩石很滑。",bad:"霧裡有東西在看著你。"},
   ch:[{t:"爬下去拿",judge:{act:"sneak",lv:"C"},eff:{key:"cape",close:1}},
-      {t:"把鑰匙敲下來（引來水鬼）",fight:"水鬼",eff:{key:"cape",close:1}}]},
+      {t:"把鑰匙敲下來（引來水鬼）",fight:"水鬼",eff:{key:"cape",close:1}},
+      {t:"先不拿",eff:{note:"你先退開了。鑰匙還在那裡。"}}]},
  key_beast:{n:"末日之獸的頭頂",on:"thing",at:"beast",kind:"prog",seg:2,rate:0,omen:"",
   fire:"地在震。末日之獸從霧裡走出來，像一座會走路的山。牠的頭頂上，有一把鑰匙在發光。",
   ver:{great:"牠好像在睡。",good:"牠還沒注意到你。",normal:"牠在吃東西。",bad:"牠轉過頭來了。"},
   ch:[{t:"趁牠沒注意，爬上去拿",judge:{act:"sneak",lv:"A"},eff:{key:"beast",close:1}},
-      {t:"打倒牠",fight:"末日之獸",eff:{key:"beast",close:1}}]},
+      {t:"打倒牠",fight:"末日之獸",eff:{key:"beast",close:1}},
+      {t:"先不拿",eff:{note:"你先退開了。鑰匙還在那裡。"}}]},
  key_stones:{n:"死亡石陣的中央",on:"place:stones",kind:"prog",seg:2,rate:0,omen:"",
   fire:"石陣中央的地上插著一把鑰匙。你一靠近，四周的石頭開始低聲說話。",
   ver:{great:"石頭的聲音很溫和。",good:"聲音很小。",normal:"聲音越來越吵。",bad:"有一塊石頭睜開了眼睛。"},
   ch:[{t:"跟石陣裡的亡魂說話",judge:{act:"talk",lv:"B"},eff:{key:"stones",close:1}},
       {t:"用魔法壓住它們",judge:{act:"magic",lv:"B"},eff:{key:"stones",close:1}},
-      {t:"打倒守著它的石像鬼",fight:"石像鬼",eff:{key:"stones",close:1}}]},
+      {t:"打倒守著它的石像鬼",fight:"石像鬼",eff:{key:"stones",close:1}},
+      {t:"先不拿",eff:{note:"你先退開了。鑰匙還在那裡。"}}]},
  key_volcano:{n:"火山中央的熔岩",on:"place:volcano",kind:"prog",seg:2,rate:0,omen:"",
   fire:"熔岩在下面翻動。一把鑰匙浮在熔岩上，燒不掉。",
   ver:{great:"熔岩剛好退下去一點。",good:"熱，但還忍得住。",normal:"熱得眼睛都睜不開。",bad:"熔岩巨人從熔岩裡站了起來。"},
   ch:[{t:"伸手進去拿",judge:{act:"magic",lv:"A"},eff:{key:"volcano",hp:-15,close:1}},
-      {t:"打倒熔岩巨人",fight:"熔岩巨人",eff:{key:"volcano",close:1}}]},
+      {t:"打倒熔岩巨人",fight:"熔岩巨人",eff:{key:"volcano",close:1}},
+      {t:"先不拿",eff:{note:"你先退開了。鑰匙還在那裡。"}}]},
  key_cloud:{n:"閃電之雲的高空",on:"place:cloud",kind:"prog",seg:2,rate:0,omen:"",
   fire:"雷雲的正中間很安靜。一把鑰匙懸在那裡，閃電繞著它轉。",
   ver:{great:"雷剛好停了。",good:"風不算大。",normal:"雷一直在耳邊炸開。",bad:"雷鳥在雲裡盤旋。"},
   ch:[{t:"穿過閃電去拿",judge:{act:"magic",lv:"A"},eff:{key:"cloud",close:1}},
-      {t:"打倒守著它的雷鳥",fight:"雷鳥",eff:{key:"cloud",close:1}}]},
+      {t:"打倒守著它的雷鳥",fight:"雷鳥",eff:{key:"cloud",close:1}},
+      {t:"先不拿",eff:{note:"你先退開了。鑰匙還在那裡。"}}]},
  /* 五把集齊→金大門→晉見女神（決戰）；打贏→管理員 */
  goddess_duel:{n:"晉見女神",on:"thing",kind:"prog",seg:1,rate:0,omen:"",
   fire:"你穿過金色的大門。九翼女神坐在光的正中央。「你湊齊了。那你也知道我的名字了。」",
@@ -96,7 +101,7 @@ const BEAST_ROAM=["tundra","glacier"];
 function forceEvent(id,who){
   const E=EVENTS[id];if(!E)return;const key=id+":f"+S.day+":"+(S.logN||0);
   const c={key,ev:id,who:who||null,kind:E.kind,seg:1,fill:1,rate:0,on:{t:"thing"},omened:true,done:false,full:true,born:S.day,touch:S.day,forced:1};
-  S.clocks.push(c);S.pending.unshift(key);
+  S.clocks.push(c);S.pending.unshift(key);if(S.pending.length>10)S.pending.pop();   // 擠掉的還是滿的，之後會自己排回來
 }
 const keysN=()=>Object.keys(S.keys||{}).length;
 const hasFly=()=>hasTag("飛行")||S.items["獅鷲哨"]>0||!!(S.people.summon&&S.people.summon.alive);
@@ -146,6 +151,9 @@ function storyAgain(at){
     if(c){c.done=false;c.fill=c.seg;c.full=true;queueEvent(c);return true}}
   return false;
 }
+/* 女神的試煉：失敗、或說「還不要」，人在王都就能從大神殿再進去（v0.20：之前要先離開王都再回來） */
+const trialOpen=()=>S.at==="capital"&&S.flags.reopen==="goddess_trial";
+function trialAgain(){if(!trialOpen())return {err:"門沒有開"};S.flags.reopen=0;refire("goddess_trial");afterAct();return {ok:true}}
 /* 五把鑰匙在哪：在附近的城鎮跟那個人說過話（或有千里眼、全知全能）才知道 */
 const keyKnown=k=>broken("far")||broken("omni")||!!(S.people[KEY_INFO[k].npc]&&S.people[KEY_INFO[k].npc].met);
 const keyWay=k=>KEY_INFO[k].way.map(x=>PLACES[x].n).join("→");
@@ -194,8 +202,9 @@ function forge(item){
   log(`鐵匠艾德溫把${item}嵌進你的武器。武器變成 ${lv} 級，帶著【${c.sk[0]}】的力量。`,"story");useSlot(1);return {ok:true};
 }
 /* 同學會死（Claude 定，v0.11）：被關 40 天以上；分裂後每 7 天，狠的派系 3% */
+function die1(p){p.alive=false;p.deadDay=S.day;S.clocks.filter(c=>c.who===p.id&&!c.done).forEach(c=>{c.done=true;S.pending=S.pending.filter(k=>k!==c.key)})}   // 人死了，他身上的事也了結
 function storyDeaths(){
   classmates().forEach(p=>{if(!p.alive)return;
-    if(p.captive){p.heldDays=(p.heldDays||0)+1;if(p.heldDays>=40){p.alive=false;p.captive=false;p.deadDay=S.day;news(`${p.n}死在強盜木堡裡了。`,"廣播");return}}
-    if(S.split&&S.day%7===0&&!S.party.includes(p.id)&&["獵殺","打架"].includes(p.lean)&&rng()<0.03){p.alive=false;p.deadDay=S.day;news(`${p.n}死了。聽說是在野外出的事。`,"廣播")}});
+    if(p.captive){p.heldDays=(p.heldDays||0)+1;if(p.heldDays>=40){p.captive=false;die1(p);news(`${p.n}死在強盜木堡裡了。`,"廣播");return}}
+    if(S.split&&S.day%7===0&&!S.party.includes(p.id)&&["獵殺","打架"].includes(p.lean)&&rng()<0.03){die1(p);news(`${p.n}死了。聽說是在野外出的事。`,"廣播")}});
 }
