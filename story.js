@@ -124,7 +124,7 @@ function storyEff(eff,who){
 function storyDie(){
   if(S.gift&&S.gift.k==="deathless"){log("維斯佩拉的手穿過你的胸口。……你沒死。她皺起眉頭，什麼也沒說，飛走了。","story");return}
   if(!S.flags.metGoddess){S.flags.metGoddess=1;log("維斯佩拉的手穿過你的胸口。不痛，只是很冷。「別怕。死一次，才見得到她。」你倒下去的時候，她就站在旁邊看著。","story");forceEvent("goddess_first");return}
-  log("維斯佩拉的手穿過你的胸口。你又醒了過來，身上多了〔重傷〕。","story");if(!hasTag("重傷"))S.tags.push("重傷");S.hp=1;
+  log("她的手停在你的胸口前面。「……已經亮了。你見過她了。」維斯佩拉把手收回去，「那就不用我動手了。王都見。」","story");   // v0.18：已經死過一次、見過女神的，不再殺一次
 }
 /* 在 first()（拿到 BP）之後：BP 10 維斯佩拉、S 級女神的試煉 */
 function storyOnBp(){

@@ -58,7 +58,8 @@ function renderPanel(){
       ${evChoices().map(c=>`<button class="evb" data-ev="${c.i}" ${c.why?"disabled":""}>${esc(c.t)}${c.judge?"（要判定）":""}${c.why?`<br><small>${esc(c.why)}</small>`:""}</button>`).join("")}</div>`;
   }
   if(toast)h+=`<div class="toast">${esc(toast)}</div>`;
-  P.innerHTML=h;bindPanel();
+  h=hintHTML()+h;
+  P.innerHTML=h;bindPanel();hintBind();
 }
 function draftHtml(){
   const d=S.draft,o=payOptions(),p=o.p,y=d.pay,paid=paidCount();
@@ -294,18 +295,9 @@ function sheetEnds(){
   const lines=uniq(ENDINGS.map(e=>e.line));
   sheet(`<h3>結局簿</h3><div class="note">拿到的結局會記在這台裝置。</div>`+lines.map(l=>`<div class="lbl">${esc(l)}</div>`+ENDINGS.filter(e=>e.line===l).map(e=>`<div class="note">${m[e.k]?`✔ <b>${esc(e.n)}</b>（第 ${m[e.k]} 天）`:`□ ${esc(e.n)}`}・${esc(e.need)}</div>`).join("")).join(""));
 }
-const TUTORIAL=[
- ["怎麼玩",`<p>你和全班 35 個同學一起被召喚到異世界。每天 8 個時段，每個時段做一件事——什麼都能做，沒有分類。</p><p>下面的按鈕是常用的；想做別的就直接打字。設定了 AI（⚙）以後，打什麼都行：程式先認，認不出來才問 AI 是哪種行動。<b>成敗永遠是程式算的。</b></p>`],
- ["判定：付代價",`<p>沒有屬性、沒有骰子判成敗。程式先算你的優勢（技能對路、標籤、對手比你弱、隊友……最多 +2），算出「要付幾項代價」。</p><ul><li>一項＝MP 2 點、或一截 HP、或多花一個時段、或用掉一樣東西、或欠人情、或讓一個危機鐘走一格</li><li>付夠＝成功；多付 1 項＝大成功；不夠＝失敗</li></ul>`],
- ["事件和鐘",`<p>有事情在醞釀的時候，系統面板會出現「鐘」。⚠ 危機鐘滿了，壞事會發生；◇ 進度鐘滿了，機會會出現。只有跟你有關的鐘會走（你在那裡、那個人跟著你）。</p><p>鐘滿了就是事件，像奇遇一樣：擲幸運骰決定開頭是好是壞，然後你來選。</p>`],
- ["變強：只靠「第一次」",`<p>BP 只從「第一次」來：第一次打倒某等級的敵人、第一次完成某等級的委託、第一次跟某等級的人學到東西、第一次到某等級的地方、第一次過某等級的試煉。重複做不給。</p>`],
- ["女神與五把鑰匙",`<p>第一次死掉的時候，你會見到九翼女神。她會在你身上「啟動鑰匙」，然後你醒過來。</p><p>之後，世界五個角落的鑰匙才拿得到。各地的老人會唱一首很老的歌，一句就是一個地方。五把湊齊，金色的大門會出現在空中。</p>`],
- ["第 365 天",`<p>魔王會在第 365 天醒來，那一天一定要跟祂打。打贏了可以許一個願；打輸了，世界就沒了。</p><p>小心：如果有同學黑化得太深，醒來的魔王會先被他吞掉。</p>`],
- ["錢",`<p>錢分銀幣和金幣：<b>1 金＝100 銀</b>。旅館一晚 1 銀、藥水 5 銀、鐵劍 20 銀；贖人、買奴隸這種大事才用到金。</p>`],
- ["倒下",`<p>HP 歸零不會死：你會在營地或村子醒來，身上多一條〔重傷〕，要到神殿才治得好。</p>`],
- ["結局",`<p>隨時都能退休（系統面板）。S 級之後，王都大神殿會開「女神的試煉」，過了就能回家。結局簿看得到全部的結局和條件。</p>`]
-];
-function sheetHelp(){sheet(`<h3>教學</h3>`+TUTORIAL.map(([t,h],i)=>`<details class="tut"${i<2?" open":""}><summary>${t}</summary><div class="tutb">${h}</div></details>`).join(""))}
+/* 教學頁的內容（TUTORIAL）和第一次才跳的提示（HINTS）在 guide.js */
+function sheetHelp(){sheet(`<h3>教學</h3><div class="note">隨時都能從右上角「教學」或選單「教學」打開。</div>`+TUTORIAL.map(([t,h],i)=>`<details class="tut"${i<2?" open":""}><summary>${t}</summary><div class="tutb">${h}</div></details>`).join("")+`<button id="hintagain" style="margin-top:8px">重新顯示遊戲中的提示</button>`,sheetHelp);
+  if($("hintagain"))$("hintagain").onclick=()=>{hintReset();closeSheet()}}
 function exportText(){return S.log.map(l=>`第${l.d}天 ${SLOTS[l.s]||""}｜${l.t}`).join("\n")}
 
 /* ───── 設定（照搬劇本 2） ───── */

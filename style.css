@@ -130,3 +130,5 @@ label.chip small{color:var(--mute);font-weight:400;font-size:11px}
 .rr button{padding:6px 10px}
 .sbox h3{margin-top:6px}
 #panel button.pri{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+.hint{background:var(--chip);border-left:3px solid var(--ink);padding:8px 10px;margin:6px 0 8px;font-size:13px;line-height:1.7;border-radius:4px}
+.hint button{font-size:12px;padding:4px 10px}
