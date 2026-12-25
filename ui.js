@@ -197,7 +197,7 @@ function sheetPeople(msg){
     return `<div class="rr"><span><b>${esc(p.n)}</b> ${esc(p.job)}・${pGrade(p)} 級 BP ${p.bp}${p.world?"（世界的人，看不見自己的面板）":""}${p.captive?"・<b>被關著</b>":""}${(p.dark||0)>=4?"・<b>不太對勁</b>":""}<br><small class="note">${relLine(p)}${(S.owe[p.id]||0)>0?`・你欠他 ${S.owe[p.id]}`:(S.owe[p.id]||0)<0?`・他欠你 ${-S.owe[p.id]}`:""}${card?"<br>"+card:e?"":"<br>還沒好好說過話"}</small></span>
       <span>${p.captive?"":`<button data-talk="${p.id}">說話</button>`}${!inParty&&!p.captive&&!p.world&&p.rel>=4&&S.party.filter(id=>!S.people[id].legend).length<3?`<button data-inv="${p.id}">入隊</button>`:""}${canT?`<button data-teach="${p.id}">學</button>`:""}${inParty?`<button data-dis="${p.id}">離隊</button>`:""}</span></div>`};
   const cls=classmates().filter(p=>p.alive),dead=classmates().filter(p=>!p.alive),far=broken("far")||broken("omni");
-  sheet(`<h3>人</h3>${lockNote()}${sNote(msg)}<div class="note">同學的面板互相看得見：職業、BP 都是公開的。說話一天每人算一次關係進度；到「信賴」才肯入隊（最多 3 人）；「友好」以上、他會你不會的，可以付學費學。</div>
+  sheet(`<h3>人</h3>${lockNote()}${sNote(msg)}<div class="note">同學的面板互相看得見：職業、BP 都是公開的。說話一天每人算一次關係進度；到「信賴」才肯入隊（最多 3 人）。說過話的人，他會你不會的，付學費就能學。</div>
     ${pt.length?`<div class="lbl">隊伍</div>`+pt.map(p=>row(p,true)).join(""):""}
     <div class="lbl">這裡（${esc(PLACES[S.at].n)}）</div>${hp.map(p=>row(p,false)).join("")||`<div class="note">沒有人。</div>`}
     <details class="tut"><summary>全班面板（${cls.length} 人）</summary><div class="tutb">${cls.map(p=>`<div class="note"><b>${esc(p.n)}</b> ${esc(p.job)}・${pGrade(p)} 級 BP ${p.bp}・${REL[p.rel]}・${S.party.includes(p.id)?"在隊上":p.at===S.at?"在這裡":far||p.exp||!S.split?esc(PLACES[p.at].n):"不知道在哪"}${p.captive?"（被關著）":""}</div>`).join("")}</div></details>
@@ -211,7 +211,7 @@ function sheetPeople(msg){
 }
 function sheetTeach(pid){
   const p=S.people[pid],L=teachList().filter(x=>x.p.id===pid);
-  sheet(`<h3>跟${esc(p.n)}學</h3><div class="note">付學費一定學得到。學費：${money(PRICES.teach)}，或欠他一個人情（他會記得）。技能上限：${skCap()}。</div>`+
+  sheet(`<h3>跟${esc(p.n)}學</h3><div class="note">付學費一定學得到（陌生以上就行）。學費：${money(PRICES.teach)}；或欠他一個人情（要「友好」，他會記得）。技能上限：${skCap()}。</div>`+
     L.map(x=>`<div class="rr"><span><b>${esc(x.s.n)}</b>（${x.s.lv}）<br><small class="note">${esc(x.s.acts.join("、"))}</small></span><span><button data-g="${esc(x.s.n)}">${money(PRICES.teach)}</button><button data-o="${esc(x.s.n)}">欠人情</button></span></div>`).join(""));
   $("sbody").querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>sAct(()=>teach(pid,b.dataset.g,"gold")));
   $("sbody").querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>sAct(()=>teach(pid,b.dataset.o,"owe")));
@@ -270,7 +270,7 @@ function sheetPanel(){
     <div class="bar"><i style="width:${S.honor}%"></i></div>
     <div class="lbl">正在走的鐘</div><div class="note">⚠ 危機鐘、◇ 進度鐘。只有跟你有關的才會走（你在那裡、那個人在你身邊），每天睡醒擲骰往前走，你做的事也會推它。走滿＝事件，你到場就發生。</div>${clocks.length?clocks.map(c=>`<div class="note">${c.kind==="danger"?"⚠ ":"◇ "}${esc(EVENTS[c.ev].n)}${c.who&&S.people[c.who]?`（${esc(S.people[c.who].n)}）`:""}：${c.full?`滿了，等你到${clockWhere(c)}`:`${c.fill}/${c.seg}`}</div>`).join(""):`<div class="note">沒有。</div>`}
     <div class="lbl">廣播與傳聞</div>${nw.map(n=>`<div class="note">第${n.d}天〔${esc(n.kind)}〕${esc(n.t)}</div>`).join("")||`<div class="note">還沒有。</div>`}
-    <div class="lbl">第一次（BP 只從這裡來）</div><table><tr><th></th>${GRADES.map(g=>`<th>${g}</th>`).join("")}</tr>${fk}</table>
+    <div class="lbl">第一次（BP 只從這裡來）</div><div class="note">每格給：${GRADES.map((g,i)=>`${g} ${BP_GIVE[i]}`).join("、")}。戰鬥＝打倒那一級的對手；委託＝交掉那一級的委託；人＝跟那一級的人學到技能；探索＝走進那一級的荒野、木堡、角落（城鎮、村子不算）；試煉＝過那一級的試煉。</div><table><tr><th></th>${GRADES.map(g=>`<th>${g}</th>`).join("")}</tr>${fk}</table>
     ${S.flags.keyOn?`<div class="lbl">鑰匙 ${keysN()}／5</div><div class="note">${Object.keys(KEY_NAMES).map(k=>`${S.keys&&S.keys[k]?"✔":"□"} ${KEY_NAMES[k]}`).join("<br>")}</div>${keysN()>=5?`<button id="gate" class="pri" ${busyNow()?"disabled":""}>穿過金大門（晉見女神）</button>`:""}`:""}
     ${broken("far")||broken("omni")?`<div class="lbl">千里眼</div><div class="note">末日之獸在：${S.flags.beastAt?esc(PLACES[S.flags.beastAt].n):"？"}；五把鑰匙：世界盡頭的海岬、末日之獸的頭頂、死亡石陣、火山中央、閃電之雲。</div>`:""}
     ${S.jobs.filter(j=>!j.done).length?`<div class="lbl">接了的委託</div>`+S.jobs.filter(j=>!j.done).map(j=>`<div class="note">${esc(j.t)}：${j.kind==="gather"?Math.min(j.n,S.items[j.what]||0):j.got}/${j.n}${j.kind==="kill"?`・去${Object.keys(PLACES).filter(k=>(PLACES[k].mons||[]).includes(j.what)).map(k=>PLACES[k].n).join("或")}打`:"・在野外探索時撿"}；做完回有委託板的地方交</div>`).join(""):""}

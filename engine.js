@@ -510,7 +510,9 @@ function explore(){
   S.stats.menu++;const pl=PLACES[S.at];
   const ptc=S.clocks.find(c=>!c.done&&!c.full&&c.kind==="prog"&&c.on.t==="place"&&c.on.id===S.at);
   if(ptc){const E=EVENTS[ptc.ev];tick(ptc,2);log(ptc.full?`你在${pl.n}找到了：${E.n}。`:`你在${pl.n}四處看看。${E.omen||"好像有什麼事。"}（${E.n} ${ptc.fill}/${ptc.seg}）`,"story");useSlot(1);return {ok:true}}
-  if(pl.mons&&rng()<0.5){const m=pick(pl.mons);startFight({mon:m});return {fight:true}}
+  const finds0=S.at==="river"?"藥草":S.at==="forest"||S.at==="deep"?"木材":"石頭";
+  const gatherJob=S.jobs.some(j=>!j.done&&j.kind==="gather"&&j.what===finds0);   // v0.17：接了採集委託，探索多半撿得到（Muse 08:32：委託靠運氣卡住）
+  if(pl.mons&&rng()<(gatherJob?0.2:0.5)){const want=pl.mons.filter(m=>S.jobs.some(j=>!j.done&&j.kind==="kill"&&j.what===m));startFight({mon:want.length&&rng()<0.7?pick(want):pick(pl.mons)});return {fight:true}}
   if(["村","城"].includes(pl.kind)){const np=here().find(p=>p.npc&&!p.exp);
     if(np&&rng()<0.7){log(fill(`你在${pl.n}逛了一圈。${np.job}{p}好像有話想說。（「人」裡找他說話）`,{p:np.n}),"story");useSlot(1);return {ok:true}}
     const heard=S.heard||(S.heard=[]);const left=TOWN_RUMORS.filter(t=>!heard.includes(t));
@@ -573,13 +575,14 @@ function invite(id){
 }
 function dismiss(id){S.party=S.party.filter(x=>x!==id);const p=S.people[id];darken(p,1);if(p)log(`${p.n}離開了隊伍，留在${PLACES[S.at].n}。`,"sys");return {ok:true}}
 function teachList(){
-  return here().concat(partyP()).filter(p=>p.exp&&(p.rel>=3||broken("copy"))).flatMap(p=>p.exp.skills.filter(s=>!S.taught[p.id+s.n]&&!S.skills.find(x=>x.n===s.n)).map(s=>({p,s})));
+  // v0.17：付學費一定學得到（Michael：付學費一定可以學到技能），陌生以上就行；欠人情要友好
+  return here().concat(partyP()).filter(p=>p.exp&&(p.rel>=2||broken("copy"))).flatMap(p=>p.exp.skills.filter(s=>!S.taught[p.id+s.n]&&!S.skills.find(x=>x.n===s.n)).map(s=>({p,s})));
 }
 function teach(pid,skn,how){   // 去學：付學費一定學到（學費＝老師的欲求）
   const p=S.people[pid],s=p&&p.exp&&p.exp.skills.find(x=>x.n===skn);if(!s)return {err:"他不會這個"};
   if(broken("copy"))how="copy";
   else if(how==="gold"){if(S.silver<PRICES.teach&&!broken("money"))return {err:`錢不夠（學費 ${money(PRICES.teach)}）`};if(!broken("money"))S.silver-=PRICES.teach}
-  else S.owe[pid]=(S.owe[pid]||0)+1;
+  else{if(p.rel<3)return {err:`${p.n}跟你還不熟，不肯讓你欠人情（要「友好」）；付學費就行`};S.owe[pid]=(S.owe[pid]||0)+1}
   S.taught[pid+skn]=1;learn(s.n,s.acts,s.lv);first("人",pGrade(p));
   log(how==="copy"?`你看${p.n}用了一次【${s.n}】，就學會了。`:`${p.n}教你【${s.n}】。學費：${how==="gold"?money(PRICES.teach):"欠他一個人情"}。`,"story");useSlot(1);return {ok:true};
 }

@@ -1,6 +1,6 @@
 /* isekai-playbook1｜data.js：校車篇的固定資料（職業、金手指、地點、魔物、事件卡、物價）。
    規則見 設計/06_校車篇框架.md、05_clock規則.md、07_結局.md。只放資料，不放邏輯。 */
-const APP_VER="0.16";
+const APP_VER="0.17";
 const VER="0.1";                    // 存檔格式
 const GRADES=["F","E","D","C","B","A","S"];
 const gi=g=>Math.max(0,GRADES.indexOf(g));
@@ -208,11 +208,11 @@ const PLACES={
 };
 /* 路：花幾個時段 */
 const ROADS=[["camp","forest",1],["camp","river",1],["river","village",1],["forest","bandit",1],["forest","ruin",1],["forest","deep",1],["village","ruin",2],["village","capital",16],
- ["capital","port",16],["port","reef",2],["reef","cape",4],
- ["capital","fort",16],["fort","tundra",2],["tundra","glacier",3],
- ["capital","gravev",16],["gravev","battlefield",2],["battlefield","stones",3],
- ["capital","minetown",16],["minetown","ash",2],["ash","volcano",4],
- ["capital","rainv",16],["rainv","highland",2],["highland","cloud",2]];
+ ["capital","port",8],["port","reef",2],["reef","cape",4],
+ ["capital","fort",8],["fort","tundra",2],["tundra","glacier",3],
+ ["capital","gravev",8],["gravev","battlefield",2],["battlefield","stones",3],
+ ["capital","minetown",8],["minetown","ash",2],["ash","volcano",4],
+ ["capital","rainv",8],["rainv","highland",2],["highland","cloud",2]];
 
 /* ───── 魔物（只抄外形和能力；名字用民間傳說的，或自創） ───── */
 const MONS={
