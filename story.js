@@ -88,6 +88,8 @@ Object.assign(EVENTS,{
       {t:"帶伴侶回家（順便問攻略）",req:"partner",eff:{guide:1,end:"home2"}}]}
 });
 const KEY_NAMES={cape:"世界盡頭的海岬",beast:"末日之獸的頭頂",stones:"死亡石陣的中央",volcano:"火山中央的熔岩",cloud:"閃電之雲的高空"};
+const KEY_INFO={cape:{npc:"sailor",way:["port","reef","cape"]},beast:{npc:"sentry",way:["fort","tundra","glacier"]},stones:{npc:"marta",way:["gravev","battlefield","stones"]},
+ volcano:{npc:"miner",way:["minetown","ash","volcano"]},cloud:{npc:"shep",way:["rainv","highland","cloud"]}};
 const BEAST_ROAM=["tundra","glacier"];
 
 /* 不管在哪裡都馬上發生的事件（排在最前面） */
@@ -134,14 +136,32 @@ function storyOnBp(){
   if(grade()==="S"&&!S.flags.trialOpen){S.flags.trialOpen=1;news("王都大神殿最深處的門開了：九翼女神的試煉。","廣播");const c=addClock("goddess_trial");if(c){c.fill=c.seg;c.full=true;queueEvent(c)}}
 }
 /* 到一個角：鑰匙被啟動了才有事件 */
+/* 還沒解決的大事可以再試（v0.19：之前鑰匙、救人失敗一次就永遠沒了）。走到那裡、或在那裡探索就會再出現 */
+function refire(ev,who){const c=addClock(ev,{who});if(!c||(c.full&&!c.done))return false;c.done=false;c.fill=c.seg;c.full=true;queueEvent(c);return true}
+function storyAgain(at){
+  if(S.flags.keyOn){const k=Object.keys(KEY_INFO).find(x=>x!=="beast"&&KEY_INFO[x].way.slice(-1)[0]===at);
+    if(k&&!(S.keys&&S.keys[k])&&!(k==="cloud"&&!hasFly()))return refire("key_"+k);
+    if(S.flags.beastAt===at&&!(S.keys&&S.keys.beast))return refire("key_beast")}
+  if(at==="bandit"){const c=S.clocks.find(x=>x.ev==="ransom"&&x.done&&S.people[x.who]&&S.people[x.who].alive&&S.people[x.who].captive);
+    if(c){c.done=false;c.fill=c.seg;c.full=true;queueEvent(c);return true}}
+  return false;
+}
+/* 五把鑰匙在哪：在附近的城鎮跟那個人說過話（或有千里眼、全知全能）才知道 */
+const keyKnown=k=>broken("far")||broken("omni")||!!(S.people[KEY_INFO[k].npc]&&S.people[KEY_INFO[k].npc].met);
+const keyWay=k=>KEY_INFO[k].way.map(x=>PLACES[x].n).join("→");
+function keyHintAt(at){
+  if(!S.flags.keyOn)return "";const k=Object.keys(KEY_INFO).find(x=>KEY_INFO[x].way[0]===at);
+  if(!k||(S.keys&&S.keys[k])||!keyKnown(k))return "";
+  return `你想起那句歌：「${KEY_NAMES[k]}」。鑰匙在那裡，路是：${keyWay(k)}。`;
+}
 function storyArrive(to){
   if(S.flags.reopen){const E=EVENTS[S.flags.reopen];if(E&&E.on==="place:"+to){const c=S.clocks.find(x=>x.ev===S.flags.reopen);if(c){c.done=false;c.full=true;c.fill=c.seg;queueEvent(c)}S.flags.reopen=0}}
   const K={cape:"key_cape",stones:"key_stones",volcano:"key_volcano",cloud:"key_cloud"}[to];
   if(K){if(!S.flags.keyOn){log("這裡有什麼在呼喚你，可是你聽不懂。（好像要先「被啟動」才行）","story");return}
     if(to==="cloud"&&!hasFly()){log("雷雲就在頭頂，可是腳走不上去。（要能飛：獅鷲哨、會飛的召喚、或〔飛行〕）","story");return}
-    const kk=K.slice(4);if(S.keys&&S.keys[kk])return;const c=addClock(K);if(c&&!c.full){c.fill=c.seg;c.full=true;queueEvent(c)}}
-  if(BEAST_ROAM.includes(to)&&S.flags.beastAt===to){log("地面在震。末日之獸就在這附近。","story");
-    if(S.flags.keyOn&&!(S.keys&&S.keys.beast)){const c=addClock("key_beast");if(c&&!c.full){c.fill=c.seg;c.full=true;queueEvent(c)}}}
+    }
+  storyAgain(to);
+  if(BEAST_ROAM.includes(to)&&S.flags.beastAt===to){log("地面在震。末日之獸就在這附近。","story")}
 }
 /* 每天：末日之獸在凍原、冰川之間走動 */
 function storyDay(){

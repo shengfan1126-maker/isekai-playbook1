@@ -1,6 +1,6 @@
 /* isekai-playbook1｜data.js：校車篇的固定資料（職業、金手指、地點、魔物、事件卡、物價）。
    規則見 設計/06_校車篇框架.md、05_clock規則.md、07_結局.md。只放資料，不放邏輯。 */
-const APP_VER="0.18";
+const APP_VER="0.19";
 const VER="0.1";                    // 存檔格式
 const GRADES=["F","E","D","C","B","A","S"];
 const gi=g=>Math.max(0,GRADES.indexOf(g));
@@ -54,7 +54,7 @@ const ALL_JOBS=[].concat(...Object.values(JOBS));
 /* 金手指（Michael 12-24 23:42～23:58 逐條定；來源：11-08 貼的 isekai 角色卡自選技能清單）
    一般的要像外掛：改變你「能做什麼」；破壞型＝拆掉代價（打什麼都贏），選之前跳警告。 */
 const GIFTS=[
- {k:"bag",n:"無限攜帶",d:"東西帶多少都行，放進去的東西不會壞。（沒有的人最多帶 12 樣）"},
+ {k:"bag",n:"無限攜帶",d:"東西帶多少都行，放進去的東西不會壞。（沒有的人最多帶 20 樣）"},
  {k:"eye",n:"鑑定眼",d:"可以看到一切：每個人的標籤、想要、怕什麼、底線、心結。看穿對手的弱點，打架時 +2。"},
  {k:"tongue",n:"全語言",d:"什麼語言都懂，連野獸的都懂。怪物也能談判，談成了就不用打。"},
  {k:"far",n:"千里眼",d:"想看哪個目標在哪裡，就看得到：每個同學、末日之獸、五把鑰匙的位置。"},
@@ -72,7 +72,7 @@ const GIFTS=[
  {k:"omni",n:"全知全能",d:"開場就全知全能，可以直接前往任何一個結局（拿來測結局也行）。",broken:1}
 ];
 const BROKEN_WARN="遊戲會崩壞，這不是傳統 JRPG。確定要拿嗎？";
-const ITEM_CAP=12;   // 沒有「無限攜帶」的人最多帶 12 樣（Claude 定，v0.11）
+const ITEM_CAP=20;   // 沒有「無限攜帶」的人最多帶 20 樣（Claude 定；v0.11 是 12，魔核一下就塞滿）
 
 /* ───── 名字（35 人；全部成年：大學校外旅行）
    Michael 12-24（經 Muse 21:01）：班上同學一律日文名字；世界 NPC 一律西幻奇幻名字（不用義大利語、不用中式）。
@@ -248,7 +248,8 @@ const MONS={
 };
 /* 錢（v15 的經濟：只有銀和金，1 金＝100 銀）。這裡一律用「銀」記 */
 const COIN_DROP=[1,2,5,15,50,200,1000];          // 打倒魔物掉的錢（F 1 銀……A 2 金）
-const PRICES={inn:1,camp_kit:5,potion:5,iron:20,leather:15,heal_tag:100,teach:50};
+const PRICES={inn:1,camp_kit:5,potion:5,iron:20,leather:15,heal_tag:100};
+const TEACH_BY_LV=[5,10,30,80,200,500,1000];      // 學費照技能等級（v0.19，Michael 12-25：「學費 50 銀太貴」）
 const BOARD_PAY=[4,10,30,100,500,2000,10000];      // 委託報酬（F 3～5 銀、E 10 銀……）
 const RETIRE_GOLD=5000;                            // 50 金
 const SHOP=[
@@ -343,7 +344,7 @@ const EVENTS={
   ch:[{t:"付錢",cost:{gold:7500},eff:{rel:2,honor:3,close:1,free:1}},
       {t:"殺價",judge:{act:"talk",lv:"E"},cost:{gold:3000},eff:{rel:1,close:1,free:1,note:"殺到 30 金。"}},
       {t:"搶回來",fight:"強盜",eff:{honor:5,rel:2,close:1,free:2}},
-      {t:"不管",eff:{close:1,news:"{p}被強盜木堡賣掉了。"}}]},
+      {t:"先不管",eff:{close:1,dark:1,note:"你轉身走了。{p}還關在裡面。"}}]},
  beast_talk:{n:"狼群的首領想說話",on:"place:forest",kind:"prog",seg:4,rate:0,need:"動物溝通",omen:"森林裡的狼不再對你齜牙了。",
   fire:"一隻老狼走到你面前，用你聽得懂的方式說：你們的人搶了我們的獵場。",
   ver:{great:"牠願意跟你結盟。",good:"牠願意談。",normal:"牠很生氣，但還在聽。",bad:"牠的孩子被你們的人殺了。"},

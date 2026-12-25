@@ -41,7 +41,7 @@ function step(style){
   if(S.phase==="demon"){run("demonChoice(false)");return "demon"}
   if(S.ended)return "end";
   if(S.draft){payDraft();run("commitDraft()");return "judge"}
-  if(S.loot){run("takeLoot(0)");return "loot"}
+  if(S.loot){const r=run("takeLoot(0)");if(r&&r.err)run("skipLoot()");return "loot"}
   if(S.flags.pickFaction){run(`pickFaction("留守")`);return "faction"}
   if(S.ev&&["goddess_first","vespera_kill","wish","admin","go_home","goddess_duel","demon_duel"].includes(S.ev.id)){run("chooseEv(0)");return "ev"}
   if(S.ev){const ch=run("evChoices()").filter(c=>!c.why);const c=ch[Math.floor(Math.random()*ch.length)]||{i:0};const r=run(`chooseEv(${c.i})`);if(r&&r.err)run(`chooseEv(${ch.length?ch[0].i:0})`);return "ev"}
